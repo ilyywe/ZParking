@@ -103,17 +103,19 @@ Page({
     }
   },
 
-  refresh() {
+  refresh(extra) {
+    const patch = extra || {};
     const showPremiumFeatures = config.SHOW_PREMIUM_FEATURES;
     const premium = showPremiumFeatures && store.isPremium();
     const feeSettings = store.getFeeSettings();
     const activeRecords = store.getActiveRecords().map((r) => decorate(r, premium, feeSettings));
-    let selectedId = this.data.selectedId;
+    let selectedId = patch.selectedId !== undefined ? patch.selectedId : this.data.selectedId;
     if (!activeRecords.some((r) => r.id === selectedId)) {
       selectedId = activeRecords.length ? activeRecords[0].id : '';
     }
     const selected = activeRecords.find((r) => r.id === selectedId) || null;
-    this.setData({
+    const formVisible = patch.formVisible !== undefined ? patch.formVisible : this.data.formVisible;
+    this.setData(Object.assign({}, patch, {
       premium,
       showPremiumFeatures,
       activeRecords,
@@ -122,8 +124,9 @@ Page({
       photoLimit: premium ? config.PREMIUM_PHOTO_LIMIT : config.FREE_PHOTO_LIMIT,
       vehicles: store.getVehicles(),
       favorites: store.getFavorites(),
-      showGpsWarning: this.data.formVisible ? this.data.showGpsWarning : !!(selected && selected.accuracy > 50)
-    });
+      showGpsWarning: patch.showGpsWarning !== undefined ? patch.showGpsWarning
+        : (formVisible ? this.data.showGpsWarning : !!(selected && selected.accuracy > 50))
+    }));
   },
 
   onShareAppMessage(options) {
@@ -310,7 +313,7 @@ Page({
     photosUtil.removePhotoFiles(this._formAddedPhotos);
     this._formAddedPhotos = [];
     this._formOriginalPhotos = [];
-    this.setData({ formVisible: false, editingId: '', showGpsWarning: false });
+    this.refresh({ formVisible: false, editingId: '', showGpsWarning: false });
   },
 
   onFieldInput(e) {
@@ -622,7 +625,7 @@ Page({
     if (editingId && (!existing || existing.status !== 'active')) {
       wx.showToast({ title: '这条记录已结束或不存在，请刷新后重试', icon: 'none' });
       this._formSession += 1;
-      this.setData({ formVisible: false, editingId: '' }, () => this.refresh());
+      this.refresh({ formVisible: false, editingId: '' });
       return;
     }
 
@@ -694,10 +697,8 @@ Page({
     photosUtil.removeUnreferencedPhotoFiles(removedOriginals, store.loadRecords());
     this._formOriginalPhotos = [];
     this._formAddedPhotos = [];
-    this.setData(
-      { saving: false, formVisible: false, editingId: '', selectedId: record.id, showGpsWarning: !!(record.accuracy && record.accuracy > 50) },
-      () => this.refresh()
-    );
+    // 保存后一次 setData 同时关表单+刷新当前记录，避免回调竞态导致记录不显示
+    this.refresh({ saving: false, formVisible: false, editingId: '', selectedId: record.id, showGpsWarning: !!(record.accuracy && record.accuracy > 50) });
     wx.showToast({ title: existing ? '已更新' : '停车位置已记录', icon: 'success' });
   },
 
@@ -736,7 +737,7 @@ Page({
           this.refresh();
           return;
         }
-        this.setData({ selectedId: '', selected: null, formVisible: false, editingId: '', showGpsWarning: false }, () => this.refresh());
+        this.refresh({ selectedId: '', formVisible: false, editingId: '', showGpsWarning: false });
         wx.showToast({ title: '已结束，记录移入历史', icon: 'success' });
       }
     });
@@ -756,7 +757,7 @@ Page({
         if (!res.confirm) return;
         store.deleteRecord(r.id);
         photosUtil.removeUnreferencedPhotoFiles(r.photos || [], store.loadRecords());
-        this.setData({ selectedId: '' }, () => this.refresh());
+        this.refresh({ selectedId: '' });
         wx.showToast({ title: '已删除', icon: 'success' });
       }
     });

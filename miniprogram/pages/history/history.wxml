@@ -1,4 +1,32 @@
 <view class="container">
+  <!-- 正在停车：未结束前也显示 -->
+  <view class="card active-card" wx:for="{{activeRecords}}" wx:key="id" bindtap="goParking">
+    <view class="history-head">
+      <view class="history-title">{{item.title}}</view>
+      <text class="tag tag-active">正在停车 · {{item.durationText}}</text>
+    </view>
+    <view class="history-spot" wx:if="{{item.spotText}}">{{item.spotText}}</view>
+    <view class="detail-rows">
+      <view class="detail-row">
+        <text class="detail-label">停车</text>
+        <text>{{item.createdText}}</text>
+      </view>
+      <view class="detail-row">
+        <text class="detail-label">预估停车费</text>
+        <text class="detail-strong">{{item.feeText}}</text>
+      </view>
+      <view class="detail-row" wx:if="{{item.vehicleText}}">
+        <text class="detail-label">车辆</text>
+        <text class="detail-value">{{item.vehicleText}}</text>
+      </view>
+      <view class="detail-row" wx:if="{{item.note}}">
+        <text class="detail-label">备注</text>
+        <text class="detail-value">{{item.note}}</text>
+      </view>
+    </view>
+    <view class="muted active-hint">点此回停车页一键找车，结束停车后移入历史。</view>
+  </view>
+
   <view class="search-row" wx:if="{{allRecords.length}}">
     <input class="field-input search-input" placeholder-class="input-placeholder" placeholder="搜索停车场/楼层/区域/车位/备注" value="{{keyword}}" bindinput="onSearchInput" confirm-type="search" />
     <view class="search-clear" wx:if="{{keyword}}" bindtap="clearSearch">清除</view>
@@ -9,7 +37,7 @@
     <button class="btn-soft empty-btn" bindtap="clearSearch">清除搜索</button>
   </view>
   <!-- 无记录 -->
-  <view class="card empty" wx:if="{{!allRecords.length}}">
+  <view class="card empty" wx:if="{{!allRecords.length && !activeRecords.length}}">
     <view class="empty-title">暂无历史记录</view>
     <view>结束停车后，记录会出现在这里，方便回看停过哪里、停了多久。</view>
     <button class="btn-soft empty-btn" bindtap="goParking">去记录停车位置</button>

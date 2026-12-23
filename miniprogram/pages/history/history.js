@@ -31,11 +31,20 @@ Page({
     showPremiumFeatures: config.SHOW_PREMIUM_FEATURES,
     records: [],
     allRecords: [],
+    activeRecords: [],
     keyword: ''
   },
 
   onShow() {
     this.refresh();
+    this.stopTimer();
+    this._timer = setInterval(() => this.refresh(), 30000);
+  },
+
+  onHide() { this.stopTimer(); },
+  onUnload() { this.stopTimer(); },
+  stopTimer() {
+    if (this._timer) { clearInterval(this._timer); this._timer = null; }
   },
 
   refresh() {
@@ -46,9 +55,12 @@ Page({
       ? store.getHistoryRecords().map((r) => decorate(r, feeSettings))
       : [];
     const keyword = allRecords.length ? this.data.keyword : '';
+    // 未结束的当前停车也显示在历史页顶部，结束前一直可见
+    const activeRecords = store.getActiveRecords().map((r) => decorate(r, feeSettings));
     this.setData({
       premium,
       showPremiumFeatures,
+      activeRecords,
       allRecords,
       keyword,
       records: filterHistory(allRecords, keyword)
@@ -89,7 +101,7 @@ Page({
   previewPhoto(e) {
     const url = e.currentTarget.dataset.url;
     const id = e.currentTarget.dataset.id;
-    const record = this.data.records.find((r) => r.id === id);
+    const record = this.data.records.concat(this.data.activeRecords).find((r) => r.id === id);
     const urls = (record && record.photos) || [];
     if (!url || !urls.length) return;
     wx.previewImage({ current: url, urls });
@@ -97,7 +109,7 @@ Page({
 
   navigateTo(e) {
     const id = e.currentTarget.dataset.id;
-    const r = this.data.records.find((x) => x.id === id);
+    const r = this.data.records.concat(this.data.activeRecords).find((x) => x.id === id);
     if (!r || !r.hasLocation) {
       wx.showToast({ title: '这条记录没有定位信息', icon: 'none' });
       return;
