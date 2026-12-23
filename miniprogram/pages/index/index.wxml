@@ -79,22 +79,22 @@
     <view class="muted map-note" wx:else>这条记录没有定位信息，请按楼层、车位号和照片找车。</view>
 
     <view class="photo-grid" wx:if="{{selected.photos.length}}">
-      <image
-        wx:for="{{selected.photos}}"
-        wx:key="*this"
-        class="photo-item"
-        src="{{item}}"
-        mode="aspectFill"
-        data-url="{{item}}"
-        data-source="selected"
-        bindtap="previewPhoto"
-      />
+      <view wx:for="{{selected.photos}}" wx:key="*this" class="photo-wrap">
+        <image
+          class="photo-item"
+          src="{{item}}"
+          mode="aspectFill"
+          data-url="{{item}}"
+          data-source="selected"
+          bindtap="previewPhoto"
+        />
+        <view class="photo-annotate" data-index="{{index}}" catchtap="goAnnotate">标注</view>
+      </view>
     </view>
 
     <button class="btn-primary big-btn" bindtap="goFindCar">一键找车</button>
-    <view class="btn-row detail-actions" wx:if="{{selected.hasLocation || selected.photos.length}}">
-      <button class="btn-soft" wx:if="{{selected.hasLocation}}" bindtap="navigateToCar">导航到车旁</button>
-      <button class="btn-ghost" wx:if="{{selected.photos.length}}" bindtap="goAnnotate">标注照片</button>
+    <view class="btn-row detail-actions" wx:if="{{selected.hasLocation}}">
+      <button class="btn-soft" bindtap="navigateToCar">导航到车旁</button>
     </view>
     <view class="btn-row detail-actions">
       <button class="btn-ghost" bindtap="startEdit">编辑信息</button>

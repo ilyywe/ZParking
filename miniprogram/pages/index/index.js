@@ -285,7 +285,7 @@ Page({
     });
   },
 
-  goAnnotate() {
+  goAnnotate(e) {
     const r = this.data.selected;
     const photos = (r && r.photos) || [];
     if (!r || !photos.length) {
@@ -300,6 +300,8 @@ Page({
         complete: () => { setTimeout(() => { this._navBusy = false; }, 600); }
       });
     };
+    const tapIndex = e && e.currentTarget && e.currentTarget.dataset ? Number(e.currentTarget.dataset.index) : NaN;
+    if (Number.isInteger(tapIndex) && photos[tapIndex]) { open(photos[tapIndex]); return; }
     if (photos.length === 1) { open(photos[0]); return; }
     wx.showActionSheet({
       itemList: photos.map((_, i) => '标注第 ' + (i + 1) + ' 张照片'),

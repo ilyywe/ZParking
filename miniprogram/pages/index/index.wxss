@@ -335,3 +335,15 @@
 .chip-row-quick { flex-wrap: nowrap; gap: 10rpx; }
 .chip-row-quick .chip-sm { flex: 1 1 0; min-width: 0; padding: 4rpx 0; font-size: 26rpx; white-space: nowrap; }
 .recognized-tip { background: #eef7ee; border: 2rpx solid #cfe6cf; color: #2e7d32; border-radius: 14rpx; padding: 16rpx 22rpx; font-size: 27rpx; margin-bottom: 24rpx; }
+
+.photo-annotate {
+  position: absolute;
+  right: 8rpx;
+  bottom: 8rpx;
+  padding: 4rpx 14rpx;
+  border-radius: 999rpx;
+  background: rgba(31, 39, 51, 0.72);
+  color: #ffffff;
+  font-size: 22rpx;
+  line-height: 1.5;
+}
