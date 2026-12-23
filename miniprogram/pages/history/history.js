@@ -10,7 +10,7 @@ function decorate(r, feeSettings) {
   if (r.floor) parts.push(r.floor);
   if (r.area) parts.push(r.area);
   if (r.spot) parts.push(r.spot + '号车位');
-  const fee = calcFee(r.createdAt, r.endedAt || Date.now(), feeSettings);
+  const fee = isFinite(Number(r.feeSnapshot)) ? { fee: Number(r.feeSnapshot) } : calcFee(r.createdAt, r.endedAt || Date.now(), feeSettings);
   return Object.assign({}, r, {
     title: r.parkingName || r.locationName || '停车记录',
     spotText: parts.join(' · '),
@@ -18,6 +18,7 @@ function decorate(r, feeSettings) {
     endedText: formatDateTime(r.endedAt),
     durationText: formatDuration((r.endedAt || Date.now()) - r.createdAt),
     feeText: formatMoney(fee.fee),
+    vehicleText: r.vehicleName ? r.vehicleName + (r.vehiclePlateTail ? ' · 车牌尾号 ' + r.vehiclePlateTail : '') + (r.vehicleColor ? ' · ' + r.vehicleColor : '') : '',
     hasLocation
   });
 }
@@ -26,6 +27,7 @@ Page({
   data: {
     premium: false,
     showPremiumFeatures: config.SHOW_PREMIUM_FEATURES,
+    allFeaturesOpen: config.FIRST_RELEASE_ALL_FREE,
     testMode: config.AD_TEST_MODE,
     unlockDays: config.UNLOCK_DAYS,
     records: []
@@ -53,6 +55,10 @@ Page({
       title: 'MyParking：停好车记一下，找车不迷路',
       path: '/pages/index/index'
     };
+  },
+
+  goStats() {
+    wx.navigateTo({ url: '/pages/stats/stats' });
   },
 
   unlock() {

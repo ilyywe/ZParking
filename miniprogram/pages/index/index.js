@@ -3,7 +3,7 @@ const store = require('../../utils/store');
 const ad = require('../../utils/ad');
 const photosUtil = require('../../utils/photos');
 const { ensurePrivacyAuthorize } = require('../../utils/privacy');
-const { formatDateTime, formatDate, formatDuration, calcFee, formatMoney } = require('../../utils/time');
+const { formatDateTime, formatDate, formatDuration, calcFee, formatMoney, freeTimeStatus } = require('../../utils/time');
 
 function spotTextOf(r) {
   const parts = [];
@@ -16,12 +16,16 @@ function spotTextOf(r) {
 function decorate(r, premium, feeSettings) {
   const hasLocation = typeof r.latitude === 'number' && typeof r.longitude === 'number';
   const fee = calcFee(r.createdAt, Date.now(), feeSettings);
+  const free = freeTimeStatus(r.createdAt, Date.now(), feeSettings.freeMinutes);
   return Object.assign({}, r, {
     title: r.parkingName || r.locationName || '停车记录',
     spotText: spotTextOf(r),
     createdText: formatDateTime(r.createdAt),
     durationText: formatDuration(Date.now() - r.createdAt),
     feeText: formatMoney(fee.fee),
+    freeText: free.enabled ? free.text : '',
+    freeState: free.state,
+    vehicleText: r.vehicleName ? r.vehicleName + (r.vehiclePlateTail ? ' · 车牌尾号 ' + r.vehiclePlateTail : '') + (r.vehicleColor ? ' · ' + r.vehicleColor : '') : '',
     hasLocation,
     markers: hasLocation
       ? [{ id: 1, latitude: r.latitude, longitude: r.longitude, title: '我的车', width: 28, height: 36 }]
@@ -33,7 +37,8 @@ Page({
   data: {
     premium: false,
     showPremiumFeatures: config.SHOW_PREMIUM_FEATURES,
-    unlockUntilText: '',
+    allFeaturesOpen: config.FIRST_RELEASE_ALL_FREE,
+    premiumStatusText: '',
     testMode: config.AD_TEST_MODE,
     unlockDays: config.UNLOCK_DAYS,
     activeRecords: [],
@@ -46,7 +51,10 @@ Page({
     formPhotos: [],
     photoLimit: config.FREE_PHOTO_LIMIT,
     locating: false,
-    saving: false
+    saving: false,
+    vehicles: [],
+    favorites: [],
+    formVehicleId: ''
   },
 
   _timer: null,
@@ -95,11 +103,15 @@ Page({
     this.setData({
       premium,
       showPremiumFeatures,
-      unlockUntilText: premium ? '高级功能已解锁至 ' + formatDate(store.getUnlockUntil()) : '',
+      premiumStatusText: config.FIRST_RELEASE_ALL_FREE
+        ? '高级功能已全部开放，可直接使用，无需看视频'
+        : premium ? '高级功能已解锁至 ' + formatDate(store.getUnlockUntil()) : '',
       activeRecords,
       selectedId,
       selected,
-      photoLimit: premium ? config.PREMIUM_PHOTO_LIMIT : config.FREE_PHOTO_LIMIT
+      photoLimit: premium ? config.PREMIUM_PHOTO_LIMIT : config.FREE_PHOTO_LIMIT,
+      vehicles: store.getVehicles(),
+      favorites: store.getFavorites()
     });
   },
 
@@ -118,30 +130,19 @@ Page({
     this.setData({ selectedId: e.currentTarget.dataset.id }, () => this.refresh());
   },
 
-  promptUnlock(content) {
-    if (!config.SHOW_PREMIUM_FEATURES) return;
-    wx.showModal({
-      title: '高级功能',
-      content,
-      confirmText: '看广告解锁',
-      cancelText: '再想想',
-      success: (res) => {
-        if (res.confirm) this.unlock();
-      }
-    });
+  promptUnlock() {
+    // 当前全功能开放，无锁定提示
+    return;
   },
 
   unlock() {
-    if (!config.SHOW_PREMIUM_FEATURES) return;
+    if (config.FIRST_RELEASE_ALL_FREE || !config.SHOW_PREMIUM_FEATURES) return;
     ad.unlockPremium().then(() => this.refresh());
   },
 
   startCreate() {
     if (!this.data.premium && this.data.activeRecords.length >= 1) {
-      this.promptUnlock(
-        '基础版只能同时记录 1 个停车位置。完整观看一次激励视频广告，可解锁多个停车记录、历史记录、停车费估算和多张照片，有效期 ' +
-          config.UNLOCK_DAYS + ' 天。'
-      );
+      this.promptUnlock();
       return;
     }
     this._formOriginalPhotos = [];
@@ -151,7 +152,8 @@ Page({
       editingId: '',
       form: { parkingName: '', floor: '', area: '', spot: '', note: '' },
       formLocation: null,
-      formPhotos: []
+      formPhotos: [],
+      formVehicleId: ''
     });
   },
 
@@ -179,7 +181,77 @@ Page({
             accuracy: r.accuracy || null
           }
         : null,
-      formPhotos: (r.photos || []).slice()
+      formPhotos: (r.photos || []).slice(),
+      formVehicleId: r.vehicleId || ''
+    });
+  },
+
+  selectFormVehicle(e) {
+    const id = e.currentTarget.dataset.id;
+    this.setData({ formVehicleId: this.data.formVehicleId === id ? '' : id });
+  },
+
+  applyFavorite(e) {
+    const fav = this.data.favorites.find((f) => f.id === e.currentTarget.dataset.id);
+    if (!fav) return;
+    const form = Object.assign({}, this.data.form, {
+      parkingName: fav.name || this.data.form.parkingName,
+      floor: fav.floor || this.data.form.floor,
+      area: fav.area || this.data.form.area,
+      note: fav.note || this.data.form.note
+    });
+    const patch = { form };
+    if (typeof fav.latitude === 'number' && typeof fav.longitude === 'number') {
+      patch.formLocation = {
+        latitude: fav.latitude, longitude: fav.longitude,
+        locationName: fav.name || '', address: fav.address || '', accuracy: null
+      };
+    }
+    this.setData(patch);
+    wx.showToast({ title: '已带出常用停车场，补车位号即可', icon: 'none' });
+  },
+
+  saveAsFavorite() {
+    const form = this.data.form;
+    if (!form.parkingName.trim()) {
+      wx.showToast({ title: '先填写停车场名称再收藏', icon: 'none' });
+      return;
+    }
+    const loc = this.data.formLocation;
+    store.upsertFavorite({
+      id: store.uid(),
+      name: form.parkingName.trim(),
+      floor: form.floor.trim(),
+      area: form.area.trim(),
+      note: form.note.trim(),
+      latitude: loc ? loc.latitude : null,
+      longitude: loc ? loc.longitude : null,
+      address: loc ? loc.address || '' : ''
+    });
+    this.refresh();
+    wx.showToast({ title: '已收藏为常用停车场', icon: 'success' });
+  },
+
+  goFindCar() {
+    const r = this.data.selected;
+    if (!r) return;
+    wx.navigateTo({ url: '/pages/findcar/findcar?id=' + encodeURIComponent(r.id) });
+  },
+
+  goAnnotate() {
+    const r = this.data.selected;
+    const photos = (r && r.photos) || [];
+    if (!r || !photos.length) {
+      wx.showToast({ title: '先添加现场照片再标注', icon: 'none' });
+      return;
+    }
+    const open = (photo) => wx.navigateTo({
+      url: '/pages/annotate/annotate?recordId=' + encodeURIComponent(r.id) + '&photo=' + encodeURIComponent(photo)
+    });
+    if (photos.length === 1) { open(photos[0]); return; }
+    wx.showActionSheet({
+      itemList: photos.map((_, i) => '标注第 ' + (i + 1) + ' 张照片'),
+      success: (res) => open(photos[res.tapIndex])
     });
   },
 
@@ -310,12 +382,7 @@ Page({
           wx.showToast({ title: '每个记录最多保存 ' + limit + ' 张照片', icon: 'none' });
           return;
         }
-        this.promptUnlock(
-          '基础版每个记录只能保存 ' + config.FREE_PHOTO_LIMIT +
-            ' 张照片。完整观看一次激励视频广告，可解锁最多 ' +
-            config.PREMIUM_PHOTO_LIMIT + ' 张照片等高级功能，有效期 ' +
-            config.UNLOCK_DAYS + ' 天。'
-        );
+        this.promptUnlock();
       } else {
         wx.showToast({ title: '最多保存 ' + limit + ' 张照片', icon: 'none' });
       }
@@ -419,8 +486,23 @@ Page({
       area: form.area.trim(),
       spot: form.spot.trim(),
       note: form.note.trim(),
-      photos: this.data.formPhotos.slice()
+      photos: this.data.formPhotos.slice(),
+      vehicleId: this.data.formVehicleId || '',
+      vehicleName: '',
+      vehiclePlateTail: '',
+      vehicleColor: ''
     };
+    const vehicle = this.data.vehicles.find((v) => v.id === record.vehicleId);
+    if (vehicle) {
+      record.vehicleName = vehicle.name || '';
+      record.vehiclePlateTail = vehicle.plateTail || '';
+      record.vehicleColor = vehicle.color || '';
+    } else if (existing && existing.vehicleId === record.vehicleId) {
+      // 车辆已被删除时保留记录里的车辆快照
+      record.vehicleName = existing.vehicleName || '';
+      record.vehiclePlateTail = existing.vehiclePlateTail || '';
+      record.vehicleColor = existing.vehicleColor || '';
+    }
 
     this.setData({ saving: true });
     store.upsertRecord(record);
@@ -473,6 +555,9 @@ Page({
           if (record) {
             record.status = 'ended';
             record.endedAt = Date.now();
+            const feeSettings = store.getFeeSettings();
+            record.feeSnapshot = calcFee(record.createdAt, record.endedAt, feeSettings).fee;
+            record.durationMinutesSnapshot = Math.max(0, Math.floor((record.endedAt - record.createdAt) / 60000));
             store.upsertRecord(record);
           }
         } else {

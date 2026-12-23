@@ -1,0 +1,6 @@
+.desc { margin-bottom: 20rpx; }
+.item { display: flex; align-items: center; gap: 14rpx; padding: 18rpx 0; border-bottom: 2rpx solid #eef0f5; margin-bottom: 8rpx; }
+.item-main { flex: 1 1 auto; min-width: 0; }
+.item-title { font-weight: 700; line-height: 1.35; word-break: break-word; }
+.mini-btn { flex: 0 0 auto; min-height: 68rpx; padding: 0 22rpx; font-size: 27rpx; }
+.save-btn { width: 100%; margin-top: 8rpx; }

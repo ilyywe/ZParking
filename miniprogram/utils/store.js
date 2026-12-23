@@ -5,6 +5,8 @@
 const RECORDS_KEY = 'parking_records_v1';
 const UNLOCK_UNTIL_KEY = 'parking_unlock_until_v1';
 const FEE_SETTINGS_KEY = 'parking_fee_settings_v1';
+const VEHICLES_KEY = 'parking_vehicles_v1';
+const FAVORITES_KEY = 'parking_favorite_places_v1';
 
 function uid() {
   return 'r_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 10);
@@ -66,9 +68,10 @@ function setUnlockUntil(ts) {
 const config = require('../config/index');
 
 function isPremium() {
-  // 广告位未配置时隐藏高级功能，即使本地留有旧解锁状态也不启用
-  if (!config.SHOW_PREMIUM_FEATURES) return false;
+  // 当前全功能开放：免看视频直接使用高级功能
   if (config.FIRST_RELEASE_ALL_FREE) return true;
+  // 以后切回广告解锁时，广告位未配置则不启用高级功能
+  if (!config.SHOW_PREMIUM_FEATURES) return false;
   return getUnlockUntil() > Date.now();
 }
 
@@ -94,11 +97,46 @@ function saveFeeSettings(settings) {
   wx.setStorageSync(FEE_SETTINGS_KEY, settings);
 }
 
+function loadList(key) {
+  try {
+    const list = wx.getStorageSync(key);
+    return Array.isArray(list) ? list : [];
+  } catch (e) { return []; }
+}
+
+function getVehicles() { return loadList(VEHICLES_KEY); }
+function saveVehicles(list) { wx.setStorageSync(VEHICLES_KEY, list || []); }
+function upsertVehicle(vehicle) {
+  const list = getVehicles();
+  const idx = list.findIndex((v) => v.id === vehicle.id);
+  if (idx >= 0) list[idx] = vehicle; else list.unshift(vehicle);
+  saveVehicles(list);
+  return vehicle;
+}
+function deleteVehicle(id) { saveVehicles(getVehicles().filter((v) => v.id !== id)); }
+
+function getFavorites() { return loadList(FAVORITES_KEY); }
+function saveFavorites(list) { wx.setStorageSync(FAVORITES_KEY, list || []); }
+function upsertFavorite(place) {
+  const list = getFavorites();
+  const idx = list.findIndex((v) => v.id === place.id);
+  if (idx >= 0) list[idx] = place; else list.unshift(place);
+  saveFavorites(list);
+  return place;
+}
+function deleteFavorite(id) { saveFavorites(getFavorites().filter((v) => v.id !== id)); }
+
+function getRecordById(id) {
+  return loadRecords().find((r) => r.id === id) || null;
+}
+
 function clearAllData() {
   const records = loadRecords();
   wx.removeStorageSync(RECORDS_KEY);
   wx.removeStorageSync(UNLOCK_UNTIL_KEY);
   wx.removeStorageSync(FEE_SETTINGS_KEY);
+  wx.removeStorageSync(VEHICLES_KEY);
+  wx.removeStorageSync(FAVORITES_KEY);
   return records;
 }
 
@@ -116,5 +154,14 @@ module.exports = {
   getFeeSettings,
   saveFeeSettings,
   clearAllData,
+  getRecordById,
+  getVehicles,
+  saveVehicles,
+  upsertVehicle,
+  deleteVehicle,
+  getFavorites,
+  saveFavorites,
+  upsertFavorite,
+  deleteFavorite,
   DEFAULT_FEE_SETTINGS
 };

@@ -3,7 +3,11 @@
     "pages/index/index",
     "pages/history/history",
     "pages/settings/settings",
-    "pages/about/about"
+    "pages/about/about",
+    "pages/findcar/findcar",
+    "pages/garage/garage",
+    "pages/stats/stats",
+    "pages/annotate/annotate"
   ],
   "window": {
     "navigationBarTitleText": "MyParking",

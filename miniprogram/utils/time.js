@@ -51,10 +51,26 @@ function formatMoney(n) {
   return '¥' + (Math.round((Number(n) || 0) * 100) / 100).toFixed(2);
 }
 
+/**
+ * 免费时长状态：freeMinutes<=0 时返回 {enabled:false}，不误导。
+ * state: 'free' 免费中 / 'ending' 剩余<=5分钟 / 'over' 已超免费时长
+ */
+function freeTimeStatus(startTs, nowTs, freeMinutes) {
+  const free = Math.max(0, Math.floor(Number(freeMinutes) || 0));
+  if (!free || !startTs) return { enabled: false, state: 'none', remainMinutes: 0, overMinutes: 0, text: '' };
+  const elapsed = Math.max(0, Math.floor(((nowTs || Date.now()) - startTs) / 60000));
+  const remain = free - elapsed;
+  if (remain > 5) return { enabled: true, state: 'free', remainMinutes: remain, overMinutes: 0, text: '免费时长还剩 ' + remain + ' 分钟' };
+  if (remain > 0) return { enabled: true, state: 'ending', remainMinutes: remain, overMinutes: 0, text: '免费时长只剩 ' + remain + ' 分钟，快到期了' };
+  if (remain === 0) return { enabled: true, state: 'ending', remainMinutes: 0, overMinutes: 0, text: '免费时长即将到期' };
+  return { enabled: true, state: 'over', remainMinutes: 0, overMinutes: -remain, text: '已超出免费时长 ' + (-remain) + ' 分钟' };
+}
+
 module.exports = {
   formatDateTime,
   formatDate,
   formatDuration,
   calcFee,
-  formatMoney
+  formatMoney,
+  freeTimeStatus
 };

@@ -8,14 +8,16 @@ Page({
   data: {
     premium: false,
     showPremiumFeatures: config.SHOW_PREMIUM_FEATURES,
-    unlockUntilText: '',
+    premiumStatusText: '',
     testMode: config.AD_TEST_MODE,
     adConfigured: ad.isAdConfigured(),
     firstRelease: config.FIRST_RELEASE_ALL_FREE,
     unlockDays: config.UNLOCK_DAYS,
     feeForm: { freeMinutes: '30', hourlyFee: '5', capFee: '50' },
     activeCount: 0,
-    historyCount: 0
+    historyCount: 0,
+    vehicleCount: 0,
+    favoriteCount: 0
   },
 
   onShow() {
@@ -29,7 +31,9 @@ Page({
     this.setData({
       premium,
       showPremiumFeatures,
-      unlockUntilText: premium ? '已解锁至 ' + formatDate(store.getUnlockUntil()) : '',
+      premiumStatusText: config.FIRST_RELEASE_ALL_FREE
+        ? '高级功能已全部开放'
+        : premium ? '已解锁至 ' + formatDate(store.getUnlockUntil()) : '',
       adConfigured: ad.isAdConfigured(),
       feeForm: {
         freeMinutes: String(fee.freeMinutes),
@@ -37,7 +41,9 @@ Page({
         capFee: String(fee.capFee)
       },
       activeCount: store.getActiveRecords().length,
-      historyCount: store.getHistoryRecords().length
+      historyCount: store.getHistoryRecords().length,
+      vehicleCount: store.getVehicles().length,
+      favoriteCount: store.getFavorites().length
     });
   },
 
@@ -49,7 +55,7 @@ Page({
   },
 
   unlock() {
-    if (!config.SHOW_PREMIUM_FEATURES) return;
+    if (config.FIRST_RELEASE_ALL_FREE || !config.SHOW_PREMIUM_FEATURES) return;
     ad.unlockPremium().then(() => this.refresh());
   },
 
@@ -59,7 +65,6 @@ Page({
   },
 
   saveFeeSettings() {
-    if (!config.SHOW_PREMIUM_FEATURES) return;
     if (!this.data.premium) {
       this.unlock();
       return;
@@ -76,9 +81,7 @@ Page({
   clearAllData() {
     wx.showModal({
       title: '清除全部本地数据',
-      content: config.SHOW_PREMIUM_FEATURES
-        ? '将删除全部停车记录、历史记录、照片、停车费规则和高级功能解锁状态，无法恢复，确定清除吗？'
-        : '将删除全部停车记录和照片，无法恢复，确定清除吗？',
+      content: '将删除全部停车记录、历史记录、照片（含标注图）、车辆、常用停车场和停车费规则，无法恢复，确定清除吗？',
       confirmText: '全部清除',
       confirmColor: '#d64545',
       cancelText: '取消',
@@ -90,6 +93,14 @@ Page({
         wx.showToast({ title: '已清除', icon: 'success' });
       }
     });
+  },
+
+  goGarage() {
+    wx.navigateTo({ url: '/pages/garage/garage' });
+  },
+
+  goStats() {
+    wx.navigateTo({ url: '/pages/stats/stats' });
   },
 
   goAbout() {

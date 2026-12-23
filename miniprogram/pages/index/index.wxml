@@ -12,27 +12,14 @@
         <view class="muted" wx:else>停好车后记一下位置，回来找车不迷路</view>
       </view>
       <view class="status-tags">
-        <text class="tag tag-premium" wx:if="{{showPremiumFeatures && premium}}">高级功能已解锁</text>
+        <text class="tag tag-premium" wx:if="{{showPremiumFeatures && premium}}">{{allFeaturesOpen ? '高级功能已开放' : '高级功能已解锁'}}</text>
         <text class="tag tag-warn" wx:if="{{testMode}}">开发测试模式</text>
       </view>
     </view>
     <button class="btn-primary big-btn" wx:if="{{!formVisible && (!activeRecords.length || premium || showPremiumFeatures)}}" bindtap="startCreate">
       {{activeRecords.length ? '再记一个停车位置' : '记录停车位置'}}
     </button>
-    <view class="muted premium-until" wx:if="{{showPremiumFeatures && premium}}">{{unlockUntilText}}</view>
-  </view>
-
-  <!-- 高级功能引导（未解锁时） -->
-  <view class="card premium-card" wx:if="{{showPremiumFeatures && !premium && !formVisible}}">
-    <view class="card-title">看广告解锁高级功能</view>
-    <view class="premium-list">
-      <view>· 多个停车记录（多辆车/多个停车点）</view>
-      <view>· 历史记录回看</view>
-      <view>· 停车费估算（免费时长/时费/封顶价）</view>
-      <view>· 每条记录最多 6 张现场照片</view>
-    </view>
-    <button class="btn-soft" bindtap="unlock">完整观看激励视频，解锁 {{unlockDays}} 天</button>
-    <view class="muted test-note" wx:if="{{testMode}}">当前为开发测试模式，未接入真实广告，解锁为本地模拟。</view>
+    <view class="muted premium-until" wx:if="{{showPremiumFeatures && premium}}">{{premiumStatusText}}</view>
   </view>
 
   <!-- 多记录切换 -->
@@ -65,9 +52,13 @@
         <text class="detail-label">预估停车费</text>
         <text class="detail-strong">{{selected.feeText}}</text>
       </view>
-      <view class="detail-row" wx:elif="{{showPremiumFeatures && !premium}}" bindtap="unlock">
-        <text class="detail-label">预估停车费</text>
-        <text class="fee-locked">看广告解锁 ›</text>
+      <view class="detail-row" wx:if="{{selected.freeText}}">
+        <text class="detail-label">免费时长</text>
+        <text class="free-text free-{{selected.freeState}}">{{selected.freeText}}</text>
+      </view>
+      <view class="detail-row" wx:if="{{selected.vehicleText}}">
+        <text class="detail-label">车辆</text>
+        <text class="detail-value">{{selected.vehicleText}}</text>
       </view>
       <view class="detail-row" wx:if="{{selected.address}}">
         <text class="detail-label">位置</text>
@@ -104,7 +95,9 @@
       />
     </view>
 
-    <button class="btn-primary big-btn" bindtap="navigateToCar">导航到车旁</button>
+    <button class="btn-primary big-btn" bindtap="goFindCar">一键找车</button>
+    <button class="btn-soft big-btn" bindtap="navigateToCar">导航到车旁</button>
+    <button class="btn-ghost big-btn" wx:if="{{selected.photos.length}}" bindtap="goAnnotate">标注现场照片（圈柱号/画箭头）</button>
     <view class="btn-row detail-actions">
       <button class="btn-ghost" bindtap="startEdit">编辑信息</button>
       <button class="btn-soft" bindtap="endParking">结束停车</button>
@@ -121,6 +114,20 @@
   <!-- 记录/编辑表单 -->
   <view class="card" wx:if="{{formVisible}}">
     <view class="card-title">{{editingId ? '编辑停车信息' : '记录停车位置'}}</view>
+
+    <view class="field" wx:if="{{favorites.length}}">
+      <view class="field-label">常用停车场（一键带出）</view>
+      <view class="chip-row">
+        <view wx:for="{{favorites}}" wx:key="id" class="chip" data-id="{{item.id}}" bindtap="applyFavorite">{{item.name}}{{item.floor ? ' · ' + item.floor : ''}}</view>
+      </view>
+    </view>
+
+    <view class="field" wx:if="{{vehicles.length}}">
+      <view class="field-label">这辆车是</view>
+      <view class="chip-row">
+        <view wx:for="{{vehicles}}" wx:key="id" class="chip {{item.id === formVehicleId ? 'chip-active' : ''}}" data-id="{{item.id}}" bindtap="selectFormVehicle">{{item.name}}{{item.plateTail ? ' · ' + item.plateTail : ''}}</view>
+      </view>
+    </view>
 
     <view class="field">
       <view class="field-label">定位（可选）</view>
@@ -179,14 +186,13 @@
           <view class="photo-add-icon">＋</view>
           <view class="photo-add-text">拍照/选图</view>
         </view>
-        <view class="photo-add photo-add-locked" wx:elif="{{showPremiumFeatures && !premium}}" bindtap="addPhotos">
-          <view class="photo-add-icon">🔒</view>
           <view class="photo-add-text">看广告加照片</view>
         </view>
       </view>
       <view class="muted field-hint">拍柱子编号、区域标识或入口方向，找车时最有用。照片只存在你的手机本地。</view>
     </view>
 
+    <button class="btn-ghost big-btn" bindtap="saveAsFavorite">收藏为常用停车场</button>
     <button class="btn-primary big-btn" bindtap="saveRecord" loading="{{saving}}">保存停车位置</button>
     <button class="btn-ghost cancel-btn" bindtap="cancelForm">取消</button>
   </view>

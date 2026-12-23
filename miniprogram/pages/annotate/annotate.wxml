@@ -1,0 +1,23 @@
+<view class="container">
+  <view class="muted tip">在照片上圈出柱子编号，或画箭头指向电梯口。保存后生成标注图，原图保留（照片已满 6 张时替换原图）。</view>
+  <canvas
+    id="annotateCanvas"
+    type="2d"
+    class="annotate-canvas"
+    bindtouchstart="onTouchStart"
+    bindtouchmove="onTouchMove"
+    bindtouchend="onTouchEnd"
+    bindtouchcancel="onTouchEnd"
+  ></canvas>
+  <view class="tool-row">
+    <button class="btn-ghost tool-btn {{tool === 'pen' ? 'tool-active' : ''}}" data-tool="pen" bindtap="setTool">画笔</button>
+    <button class="btn-ghost tool-btn {{tool === 'circle' ? 'tool-active' : ''}}" data-tool="circle" bindtap="setTool">画圈</button>
+    <button class="btn-ghost tool-btn {{tool === 'arrow' ? 'tool-active' : ''}}" data-tool="arrow" bindtap="setTool">箭头</button>
+  </view>
+  <view class="tool-row">
+    <button class="btn-ghost tool-btn" bindtap="undo" disabled="{{!strokeCount}}">撤销一笔</button>
+    <button class="btn-ghost tool-btn" bindtap="clearStrokes" disabled="{{!strokeCount}}">清除标注</button>
+  </view>
+  <button class="btn-primary save-btn" bindtap="save" loading="{{saving}}">保存标注图</button>
+  <button class="btn-ghost cancel-btn" bindtap="cancel">取消</button>
+</view>

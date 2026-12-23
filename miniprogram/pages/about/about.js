@@ -2,7 +2,8 @@ const config = require('../../config/index');
 
 Page({
   data: {
-    showPremiumFeatures: config.SHOW_PREMIUM_FEATURES
+    showPremiumFeatures: config.SHOW_PREMIUM_FEATURES,
+    allFeaturesOpen: config.FIRST_RELEASE_ALL_FREE
   },
 
   onShareAppMessage() {

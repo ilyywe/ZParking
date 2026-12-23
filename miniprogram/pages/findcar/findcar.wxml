@@ -1,0 +1,34 @@
+<view class="container">
+  <view class="card empty" wx:if="{{!record}}">
+    <view class="empty-title">没有可找的停车记录</view>
+    <view>先在首页记录停车位置，再回来一键找车。</view>
+  </view>
+  <block wx:else>
+    <view class="card find-head">
+      <view class="muted">{{record.parkingName || record.locationName || '停车位置'}}</view>
+      <view class="spot-big">{{spotBig}}</view>
+      <view class="vehicle-line" wx:if="{{record.vehicleName}}">{{record.vehicleName}}<text wx:if="{{record.vehiclePlateTail}}"> · 车牌尾号 {{record.vehiclePlateTail}}</text><text wx:if="{{record.vehicleColor}}"> · {{record.vehicleColor}}</text></view>
+      <view class="note-line" wx:if="{{record.note}}">{{record.note}}</view>
+      <view class="time-line">已停 {{durationText}}</view>
+      <view class="free-line free-{{freeState}}" wx:if="{{freeText}}">{{freeText}}</view>
+    </view>
+
+    <view class="card direction-card" wx:if="{{distanceText || locationNote}}">
+      <view class="arrow-wrap" wx:if="{{distanceText}}">
+        <view class="arrow" style="transform: rotate({{arrowDeg}}deg);">⬆</view>
+        <view class="distance-text">距车约 {{distanceText}}</view>
+        <view class="muted" wx:if="{{directionText}}">车在你的{{directionText}}方向{{hasDirection ? '，箭头随手机朝向转动' : ''}}</view>
+      </view>
+      <view class="muted" wx:if="{{locationNote}}">{{locationNote}}</view>
+      <button class="btn-ghost reloc-btn" bindtap="locate" loading="{{locating}}">重新定位</button>
+    </view>
+
+    <view class="card" wx:if="{{record.photos.length}}">
+      <view class="card-title">现场照片</view>
+      <image wx:for="{{record.photos}}" wx:key="*this" class="big-photo" src="{{item}}" mode="aspectFill" data-url="{{item}}" bindtap="previewPhoto" />
+      <view class="muted">点照片可全屏查看。地下停车场请以照片里的柱子编号和标识为准。</view>
+    </view>
+
+    <button class="btn-primary big-btn" bindtap="navigateToCar">打开地图导航到车旁</button>
+  </block>
+</view>

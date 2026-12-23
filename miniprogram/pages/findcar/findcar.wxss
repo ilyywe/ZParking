@@ -1,0 +1,15 @@
+.find-head { text-align: center; }
+.spot-big { font-size: 64rpx; font-weight: 800; line-height: 1.25; color: #4f6df5; margin: 16rpx 0; word-break: break-word; }
+.vehicle-line { font-size: 32rpx; font-weight: 600; line-height: 1.4; }
+.note-line { font-size: 32rpx; line-height: 1.45; margin-top: 8rpx; word-break: break-word; }
+.time-line { margin-top: 16rpx; color: #4a5468; }
+.free-line { margin-top: 12rpx; padding: 14rpx 20rpx; border-radius: 14rpx; background: #eef7ee; color: #2e7d32; font-weight: 600; }
+.free-ending { background: #fff1f1; color: #d64545; }
+.free-over { background: #fff8ec; color: #b97a12; }
+.direction-card { text-align: center; }
+.arrow-wrap { margin-bottom: 16rpx; }
+.arrow { font-size: 96rpx; line-height: 1.1; color: #4f6df5; transition: transform 0.2s linear; }
+.distance-text { font-size: 40rpx; font-weight: 700; margin: 8rpx 0; }
+.reloc-btn { margin-top: 20rpx; width: 100%; }
+.big-photo { width: 100%; height: 520rpx; border-radius: 18rpx; background: #eef0f5; display: block; margin-bottom: 18rpx; }
+.big-btn { width: 100%; margin-top: 8rpx; }

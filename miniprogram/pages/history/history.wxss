@@ -101,3 +101,5 @@
 .clear-btn {
   width: 100%;
 }
+
+.stats-btn { width: 100%; margin-bottom: 24rpx; }

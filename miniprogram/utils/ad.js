@@ -4,7 +4,7 @@
  * - 完整观看（onClose 且 isEnded === true）才解锁，解锁有效期见 config.UNLOCK_DAYS。
  * - 开发测试模式（config.AD_TEST_MODE = true）：不展示真实广告，
  *   弹窗说明后模拟完整观看，仅用于本地调试。
- * - 正式模式但广告位 ID 仍是占位符：高级入口已隐藏，调用时静默返回，不弹窗。
+ * - 当前全功能开放时直接返回已开放，不展示广告；以后关闭全开放开关后才走激励视频。
  */
 const config = require('../config/index');
 const store = require('./store');
@@ -34,7 +34,11 @@ function showUnlockedToast(until) {
  * 发起解锁。返回 Promise<boolean>：true 表示已解锁（含原本就已解锁）。
  */
 function unlockPremium() {
-  // 广告位未配置时高级入口隐藏，防御性静默返回，避免审核看到点不通提示
+  // 当前高级功能全部开放，免看视频
+  if (config.FIRST_RELEASE_ALL_FREE) {
+    return Promise.resolve(true);
+  }
+  // 以后切回广告解锁且广告位未配置时，防御性静默返回
   if (!config.SHOW_PREMIUM_FEATURES) {
     return Promise.resolve(false);
   }

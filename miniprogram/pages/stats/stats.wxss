@@ -1,0 +1,9 @@
+.month { padding: 18rpx 0; border-bottom: 2rpx solid #eef0f5; margin-bottom: 12rpx; }
+.month-head { display: flex; align-items: center; justify-content: space-between; gap: 20rpx; margin-bottom: 8rpx; }
+.month-label { font-size: 34rpx; font-weight: 700; }
+.detail-rows { border-top: 2rpx solid #eef0f5; }
+.detail-row { display: flex; align-items: flex-start; justify-content: space-between; gap: 28rpx; padding: 16rpx 0; border-bottom: 2rpx solid #eef0f5; line-height: 1.45; }
+.detail-label { color: #8a93a6; flex: 0 0 auto; }
+.detail-strong { font-weight: 700; }
+.place { display: flex; align-items: center; justify-content: space-between; gap: 24rpx; padding: 18rpx 0; border-bottom: 2rpx solid #eef0f5; }
+.place-name { flex: 1 1 auto; min-width: 0; font-weight: 600; word-break: break-word; }

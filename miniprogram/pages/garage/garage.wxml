@@ -1,0 +1,63 @@
+<view class="container">
+  <view class="card">
+    <view class="card-title">我的车辆</view>
+    <view class="muted desc">多辆车分别记录，找车时不会记混。只存手机本地。</view>
+    <view class="item" wx:for="{{vehicles}}" wx:key="id">
+      <view class="item-main">
+        <view class="item-title">{{item.name}}</view>
+        <view class="muted">{{item.plateTail ? '车牌尾号 ' + item.plateTail : ''}}{{item.color ? ' · ' + item.color : ''}}</view>
+      </view>
+      <button class="btn-ghost mini-btn" data-id="{{item.id}}" bindtap="editVehicle">编辑</button>
+      <button class="btn-danger mini-btn" data-id="{{item.id}}" bindtap="deleteVehicle">删除</button>
+    </view>
+    <view class="muted" wx:if="{{!vehicles.length}}">还没有车辆，在下方添加。</view>
+    <view class="field">
+      <view class="field-label">车辆名称</view>
+      <input class="field-input" placeholder-class="input-placeholder" placeholder="如：我的车 / 老婆的车" value="{{vehicleForm.name}}" data-field="name" bindinput="onVehicleInput" maxlength="20" />
+    </view>
+    <view class="field-row">
+      <view class="field">
+        <view class="field-label">车牌尾号</view>
+        <input class="field-input" placeholder-class="input-placeholder" placeholder="如：888" value="{{vehicleForm.plateTail}}" data-field="plateTail" bindinput="onVehicleInput" maxlength="8" />
+      </view>
+      <view class="field">
+        <view class="field-label">颜色</view>
+        <input class="field-input" placeholder-class="input-placeholder" placeholder="如：白色" value="{{vehicleForm.color}}" data-field="color" bindinput="onVehicleInput" maxlength="10" />
+      </view>
+    </view>
+    <button class="btn-soft save-btn" bindtap="saveVehicle">{{vehicleForm.id ? '保存车辆修改' : '添加车辆'}}</button>
+  </view>
+
+  <view class="card">
+    <view class="card-title">常用停车场</view>
+    <view class="muted desc">收藏常去的停车场，记录时点一下自动带出名称、常用楼层和区域，只补车位号。</view>
+    <view class="item" wx:for="{{favorites}}" wx:key="id">
+      <view class="item-main">
+        <view class="item-title">{{item.name}}</view>
+        <view class="muted">{{item.floor}}{{item.area ? ' · ' + item.area : ''}}{{item.note ? ' · ' + item.note : ''}}</view>
+      </view>
+      <button class="btn-ghost mini-btn" data-id="{{item.id}}" bindtap="editFavorite">编辑</button>
+      <button class="btn-danger mini-btn" data-id="{{item.id}}" bindtap="deleteFavorite">删除</button>
+    </view>
+    <view class="muted" wx:if="{{!favorites.length}}">还没有常用停车场，在下方添加。</view>
+    <view class="field">
+      <view class="field-label">停车场名称</view>
+      <input class="field-input" placeholder-class="input-placeholder" placeholder="如：万达广场地下停车场" value="{{favoriteForm.name}}" data-field="name" bindinput="onFavoriteInput" maxlength="40" />
+    </view>
+    <view class="field-row">
+      <view class="field">
+        <view class="field-label">常用楼层</view>
+        <input class="field-input" placeholder-class="input-placeholder" placeholder="如：B2" value="{{favoriteForm.floor}}" data-field="floor" bindinput="onFavoriteInput" maxlength="12" />
+      </view>
+      <view class="field">
+        <view class="field-label">常用区域</view>
+        <input class="field-input" placeholder-class="input-placeholder" placeholder="如：C区" value="{{favoriteForm.area}}" data-field="area" bindinput="onFavoriteInput" maxlength="12" />
+      </view>
+    </view>
+    <view class="field">
+      <view class="field-label">备注</view>
+      <input class="field-input" placeholder-class="input-placeholder" placeholder="如：靠近3号电梯" value="{{favoriteForm.note}}" data-field="note" bindinput="onFavoriteInput" maxlength="80" />
+    </view>
+    <button class="btn-soft save-btn" bindtap="saveFavorite">{{favoriteForm.id ? '保存常用停车场修改' : '添加常用停车场'}}</button>
+  </view>
+</view>
