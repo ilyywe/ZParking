@@ -7,6 +7,7 @@ const { formatDate } = require('../../utils/time');
 Page({
   data: {
     premium: false,
+    showPremiumFeatures: config.SHOW_PREMIUM_FEATURES,
     unlockUntilText: '',
     testMode: config.AD_TEST_MODE,
     adConfigured: ad.isAdConfigured(),
@@ -22,13 +23,13 @@ Page({
   },
 
   refresh() {
-    const premium = store.isPremium();
+    const showPremiumFeatures = config.SHOW_PREMIUM_FEATURES;
+    const premium = showPremiumFeatures && store.isPremium();
     const fee = store.getFeeSettings();
     this.setData({
       premium,
-      unlockUntilText: config.FIRST_RELEASE_ALL_FREE
-        ? '首发版全功能免费开放'
-        : premium ? '已解锁至 ' + formatDate(store.getUnlockUntil()) : '',
+      showPremiumFeatures,
+      unlockUntilText: premium ? '已解锁至 ' + formatDate(store.getUnlockUntil()) : '',
       adConfigured: ad.isAdConfigured(),
       feeForm: {
         freeMinutes: String(fee.freeMinutes),
@@ -48,6 +49,7 @@ Page({
   },
 
   unlock() {
+    if (!config.SHOW_PREMIUM_FEATURES) return;
     ad.unlockPremium().then(() => this.refresh());
   },
 
@@ -57,6 +59,7 @@ Page({
   },
 
   saveFeeSettings() {
+    if (!config.SHOW_PREMIUM_FEATURES) return;
     if (!this.data.premium) {
       this.unlock();
       return;
@@ -73,7 +76,9 @@ Page({
   clearAllData() {
     wx.showModal({
       title: '清除全部本地数据',
-      content: '将删除全部停车记录、历史记录、照片、停车费规则和高级功能解锁状态，无法恢复，确定清除吗？',
+      content: config.SHOW_PREMIUM_FEATURES
+        ? '将删除全部停车记录、历史记录、照片、停车费规则和高级功能解锁状态，无法恢复，确定清除吗？'
+        : '将删除全部停车记录和照片，无法恢复，确定清除吗？',
       confirmText: '全部清除',
       confirmColor: '#d64545',
       cancelText: '取消',

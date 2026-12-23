@@ -32,6 +32,7 @@ function decorate(r, premium, feeSettings) {
 Page({
   data: {
     premium: false,
+    showPremiumFeatures: config.SHOW_PREMIUM_FEATURES,
     unlockUntilText: '',
     testMode: config.AD_TEST_MODE,
     unlockDays: config.UNLOCK_DAYS,
@@ -82,7 +83,8 @@ Page({
   },
 
   refresh() {
-    const premium = store.isPremium();
+    const showPremiumFeatures = config.SHOW_PREMIUM_FEATURES;
+    const premium = showPremiumFeatures && store.isPremium();
     const feeSettings = store.getFeeSettings();
     const activeRecords = store.getActiveRecords().map((r) => decorate(r, premium, feeSettings));
     let selectedId = this.data.selectedId;
@@ -92,9 +94,8 @@ Page({
     const selected = activeRecords.find((r) => r.id === selectedId) || null;
     this.setData({
       premium,
-      unlockUntilText: config.FIRST_RELEASE_ALL_FREE
-        ? '首发版全功能免费开放'
-        : premium ? '高级功能已解锁至 ' + formatDate(store.getUnlockUntil()) : '',
+      showPremiumFeatures,
+      unlockUntilText: premium ? '高级功能已解锁至 ' + formatDate(store.getUnlockUntil()) : '',
       activeRecords,
       selectedId,
       selected,
@@ -118,6 +119,7 @@ Page({
   },
 
   promptUnlock(content) {
+    if (!config.SHOW_PREMIUM_FEATURES) return;
     wx.showModal({
       title: '高级功能',
       content,
@@ -130,13 +132,14 @@ Page({
   },
 
   unlock() {
+    if (!config.SHOW_PREMIUM_FEATURES) return;
     ad.unlockPremium().then(() => this.refresh());
   },
 
   startCreate() {
     if (!this.data.premium && this.data.activeRecords.length >= 1) {
       this.promptUnlock(
-        '免费版只能同时记录 1 个停车位置。完整观看一次激励视频广告，可解锁多个停车记录、历史记录、停车费估算和多张照片，有效期 ' +
+        '基础版只能同时记录 1 个停车位置。完整观看一次激励视频广告，可解锁多个停车记录、历史记录、停车费估算和多张照片，有效期 ' +
           config.UNLOCK_DAYS + ' 天。'
       );
       return;
@@ -303,8 +306,12 @@ Page({
     const current = this.data.formPhotos.length;
     if (current >= limit) {
       if (!this.data.premium) {
+        if (!config.SHOW_PREMIUM_FEATURES) {
+          wx.showToast({ title: '每个记录最多保存 ' + limit + ' 张照片', icon: 'none' });
+          return;
+        }
         this.promptUnlock(
-          '免费版每个记录只能保存 ' + config.FREE_PHOTO_LIMIT +
+          '基础版每个记录只能保存 ' + config.FREE_PHOTO_LIMIT +
             ' 张照片。完整观看一次激励视频广告，可解锁最多 ' +
             config.PREMIUM_PHOTO_LIMIT + ' 张照片等高级功能，有效期 ' +
             config.UNLOCK_DAYS + ' 天。'
@@ -456,7 +463,7 @@ Page({
       title: '结束停车',
       content: premium
         ? '确认已经找到车并结束这次停车？记录会移入历史记录。'
-        : '确认已经找到车并结束这次停车？免费版结束停车后会清除这条记录和照片。',
+        : '确认已经找到车并结束这次停车？结束停车后会清除这条记录和照片。',
       confirmText: '结束停车',
       cancelText: '再想想',
       success: (res) => {

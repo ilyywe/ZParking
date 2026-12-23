@@ -1,16 +1,17 @@
 <view class="container">
   <!-- 未解锁 -->
-  <view class="card empty" wx:if="{{!premium}}">
+  <view class="card empty" wx:if="{{showPremiumFeatures && !premium}}">
     <view class="empty-title">历史记录是高级功能</view>
     <view>完整观看一次激励视频广告，即可解锁历史记录、多个停车记录、停车费估算和多张照片，有效期 {{unlockDays}} 天。</view>
     <button class="btn-primary unlock-btn" bindtap="unlock">看广告解锁</button>
     <view class="muted test-note" wx:if="{{testMode}}">当前为开发测试模式，未接入真实广告，解锁为本地模拟。</view>
   </view>
 
-  <!-- 已解锁但无记录 -->
+  <!-- 无记录（基础版隐藏高级入口时也走正常空状态） -->
   <view class="card empty" wx:elif="{{!records.length}}">
     <view class="empty-title">暂无历史记录</view>
-    <view>结束停车后，记录会出现在这里，方便回看停过哪里、停了多久。</view>
+    <view wx:if="{{showPremiumFeatures}}">结束停车后，记录会出现在这里，方便回看停过哪里、停了多久。</view>
+    <view wx:else>当前没有可回看的停车记录。</view>
   </view>
 
   <!-- 历史列表 -->

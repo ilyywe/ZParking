@@ -4,7 +4,7 @@
  * - 完整观看（onClose 且 isEnded === true）才解锁，解锁有效期见 config.UNLOCK_DAYS。
  * - 开发测试模式（config.AD_TEST_MODE = true）：不展示真实广告，
  *   弹窗说明后模拟完整观看，仅用于本地调试。
- * - 正式模式但广告位 ID 仍是占位符：明确提示未配置，不解锁、不伪造广告。
+ * - 正式模式但广告位 ID 仍是占位符：高级入口已隐藏，调用时静默返回，不弹窗。
  */
 const config = require('../config/index');
 const store = require('./store');
@@ -13,10 +13,7 @@ const { formatDate } = require('./time');
 let rewardedVideoAd = null;
 
 function isAdConfigured() {
-  return (
-    !!config.AD_UNIT_ID &&
-    config.AD_UNIT_ID.indexOf('REPLACE_ME') !== 0
-  );
+  return config.isAdConfigured();
 }
 
 function grantUnlock() {
@@ -37,6 +34,10 @@ function showUnlockedToast(until) {
  * 发起解锁。返回 Promise<boolean>：true 表示已解锁（含原本就已解锁）。
  */
 function unlockPremium() {
+  // 广告位未配置时高级入口隐藏，防御性静默返回，避免审核看到点不通提示
+  if (!config.SHOW_PREMIUM_FEATURES) {
+    return Promise.resolve(false);
+  }
   if (store.isPremium()) {
     return Promise.resolve(true);
   }
@@ -65,15 +66,8 @@ function unlockPremium() {
     });
   }
 
-  // 正式模式但没填广告位：如实提示，不解锁
+  // 理论上 SHOW_PREMIUM_FEATURES 已拦截未配置状态；此处再静默兜底
   if (!isAdConfigured()) {
-    wx.showModal({
-      title: '广告位未配置',
-      content:
-        '激励视频广告位 ID 尚未配置，高级功能暂时无法解锁。开发者需开通流量主、创建激励视频广告位，并把真实 adUnitId 填入 miniprogram/config/index.js。',
-      showCancel: false,
-      confirmText: '知道了'
-    });
     return Promise.resolve(false);
   }
 

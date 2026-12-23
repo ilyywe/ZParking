@@ -25,6 +25,7 @@ function decorate(r, feeSettings) {
 Page({
   data: {
     premium: false,
+    showPremiumFeatures: config.SHOW_PREMIUM_FEATURES,
     testMode: config.AD_TEST_MODE,
     unlockDays: config.UNLOCK_DAYS,
     records: []
@@ -35,10 +36,12 @@ Page({
   },
 
   refresh() {
-    const premium = store.isPremium();
+    const showPremiumFeatures = config.SHOW_PREMIUM_FEATURES;
+    const premium = showPremiumFeatures && store.isPremium();
     const feeSettings = store.getFeeSettings();
     this.setData({
       premium,
+      showPremiumFeatures,
       records: premium
         ? store.getHistoryRecords().map((r) => decorate(r, feeSettings))
         : []
@@ -53,6 +56,7 @@ Page({
   },
 
   unlock() {
+    if (!config.SHOW_PREMIUM_FEATURES) return;
     ad.unlockPremium().then(() => this.refresh());
   },
 

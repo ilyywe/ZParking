@@ -12,18 +12,18 @@
         <view class="muted" wx:else>停好车后记一下位置，回来找车不迷路</view>
       </view>
       <view class="status-tags">
-        <text class="tag tag-premium" wx:if="{{premium}}">高级功能已解锁</text>
+        <text class="tag tag-premium" wx:if="{{showPremiumFeatures && premium}}">高级功能已解锁</text>
         <text class="tag tag-warn" wx:if="{{testMode}}">开发测试模式</text>
       </view>
     </view>
-    <button class="btn-primary big-btn" wx:if="{{!formVisible}}" bindtap="startCreate">
+    <button class="btn-primary big-btn" wx:if="{{!formVisible && (!activeRecords.length || premium || showPremiumFeatures)}}" bindtap="startCreate">
       {{activeRecords.length ? '再记一个停车位置' : '记录停车位置'}}
     </button>
-    <view class="muted premium-until" wx:if="{{premium}}">{{unlockUntilText}}</view>
+    <view class="muted premium-until" wx:if="{{showPremiumFeatures && premium}}">{{unlockUntilText}}</view>
   </view>
 
   <!-- 高级功能引导（未解锁时） -->
-  <view class="card premium-card" wx:if="{{!premium && !formVisible}}">
+  <view class="card premium-card" wx:if="{{showPremiumFeatures && !premium && !formVisible}}">
     <view class="card-title">看广告解锁高级功能</view>
     <view class="premium-list">
       <view>· 多个停车记录（多辆车/多个停车点）</view>
@@ -36,7 +36,7 @@
   </view>
 
   <!-- 多记录切换 -->
-  <scroll-view class="record-tabs" scroll-x wx:if="{{activeRecords.length > 1 && !formVisible}}">
+  <scroll-view class="record-tabs" scroll-x wx:if="{{showPremiumFeatures && activeRecords.length > 1 && !formVisible}}">
     <view
       wx:for="{{activeRecords}}"
       wx:key="id"
@@ -61,11 +61,11 @@
         <text class="detail-label">已停时长</text>
         <text class="detail-strong">{{selected.durationText}}</text>
       </view>
-      <view class="detail-row" wx:if="{{premium}}">
+      <view class="detail-row" wx:if="{{showPremiumFeatures && premium}}">
         <text class="detail-label">预估停车费</text>
         <text class="detail-strong">{{selected.feeText}}</text>
       </view>
-      <view class="detail-row" wx:else bindtap="unlock">
+      <view class="detail-row" wx:elif="{{showPremiumFeatures && !premium}}" bindtap="unlock">
         <text class="detail-label">预估停车费</text>
         <text class="fee-locked">看广告解锁 ›</text>
       </view>
@@ -179,7 +179,7 @@
           <view class="photo-add-icon">＋</view>
           <view class="photo-add-text">拍照/选图</view>
         </view>
-        <view class="photo-add photo-add-locked" wx:elif="{{!premium}}" bindtap="addPhotos">
+        <view class="photo-add photo-add-locked" wx:elif="{{showPremiumFeatures && !premium}}" bindtap="addPhotos">
           <view class="photo-add-icon">🔒</view>
           <view class="photo-add-text">看广告加照片</view>
         </view>

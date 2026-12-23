@@ -2,7 +2,8 @@
   <view class="card">
     <view class="card-title">这个小程序做什么</view>
     <view class="para">停好车后记录停车场、楼层、区域、车位号、定位和现场照片；回来找车时查看记录，并一键打开地图导航回车旁。</view>
-    <view class="para">首发版全部功能免费开放：可记录多个停车位置和多张照片，并使用历史记录与停车费估算。</view>
+    <view class="para">基础功能可记录 1 个停车位置和 1 张现场照片，并查看停车时长、编辑记录、导航回车旁和结束停车。</view>
+    <view class="para" wx:if="{{showPremiumFeatures}}">高级功能包括多个停车记录、历史记录、停车费估算和每条记录最多 6 张照片，完整观看激励视频后解锁。</view>
   </view>
 
   <view class="card">
@@ -16,8 +17,8 @@
   <view class="card">
     <view class="card-title">使用提醒</view>
     <view class="para">· 地下停车场 GPS 信号弱，定位可能偏差甚至失败，请务必填写楼层、区域、车位号并拍照。</view>
-    <view class="para">· 停车费为按你填写规则的估算，仅供参考，以停车场实际收费为准。</view>
+    <view class="para" wx:if="{{showPremiumFeatures}}">· 停车费为按你填写规则的估算，仅供参考，以停车场实际收费为准。</view>
     <view class="para">· 记录只存在本机，换手机、删除小程序或清除数据后不会自动同步或恢复。</view>
-    <view class="para">· 本工具不提供后台提醒，停车时长和费用需打开小程序查看。</view>
+    <view class="para">· 本工具不提供后台提醒，停车时长需打开小程序查看。</view>
   </view>
 </view>

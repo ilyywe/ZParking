@@ -66,7 +66,8 @@ function setUnlockUntil(ts) {
 const config = require('../config/index');
 
 function isPremium() {
-  // 兼容旧配置开关；当前版本已关闭全功能免费
+  // 广告位未配置时隐藏高级功能，即使本地留有旧解锁状态也不启用
+  if (!config.SHOW_PREMIUM_FEATURES) return false;
   if (config.FIRST_RELEASE_ALL_FREE) return true;
   return getUnlockUntil() > Date.now();
 }
