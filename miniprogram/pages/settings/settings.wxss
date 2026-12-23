@@ -1,0 +1,57 @@
+.strong {
+  font-weight: 700;
+  line-height: 1.45;
+  word-break: break-word;
+}
+
+.unlock-btn {
+  margin-top: 24rpx;
+  width: 100%;
+}
+
+.test-note {
+  margin-top: 16rpx;
+  line-height: 1.5;
+}
+
+.fee-desc {
+  margin-bottom: 20rpx;
+  line-height: 1.55;
+}
+
+.save-btn {
+  width: 100%;
+  margin-top: 8rpx;
+}
+
+.data-row {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 28rpx;
+  min-width: 0;
+  padding: 16rpx 0;
+  border-bottom: 2rpx solid #eef0f5;
+  margin-bottom: 16rpx;
+  line-height: 1.45;
+}
+
+.data-row > text:first-child,
+.data-row > view:first-child {
+  flex: 0 0 auto;
+  white-space: nowrap;
+}
+
+.data-row > text:last-child,
+.data-row > view:last-child {
+  flex: 1 1 auto;
+  min-width: 0;
+  text-align: right;
+  word-break: break-word;
+}
+
+.about-btn,
+.share-btn {
+  width: 100%;
+  margin-bottom: 20rpx;
+}

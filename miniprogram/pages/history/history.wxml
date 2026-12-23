@@ -1,0 +1,62 @@
+<view class="container">
+  <!-- 未解锁 -->
+  <view class="card empty" wx:if="{{!premium}}">
+    <view class="empty-title">历史记录是高级功能</view>
+    <view>完整观看一次激励视频广告，即可解锁历史记录、多个停车记录、停车费估算和多张照片，有效期 {{unlockDays}} 天。</view>
+    <button class="btn-primary unlock-btn" bindtap="unlock">看广告解锁</button>
+    <view class="muted test-note" wx:if="{{testMode}}">当前为开发测试模式，未接入真实广告，解锁为本地模拟。</view>
+  </view>
+
+  <!-- 已解锁但无记录 -->
+  <view class="card empty" wx:elif="{{!records.length}}">
+    <view class="empty-title">暂无历史记录</view>
+    <view>结束停车后，记录会出现在这里，方便回看停过哪里、停了多久。</view>
+  </view>
+
+  <!-- 历史列表 -->
+  <block wx:else>
+    <view class="card" wx:for="{{records}}" wx:key="id">
+      <view class="history-head">
+        <view class="history-title">{{item.title}}</view>
+        <text class="tag">{{item.durationText}}</text>
+      </view>
+      <view class="history-spot" wx:if="{{item.spotText}}">{{item.spotText}}</view>
+      <view class="detail-rows">
+        <view class="detail-row">
+          <text class="detail-label">停车</text>
+          <text>{{item.createdText}}</text>
+        </view>
+        <view class="detail-row">
+          <text class="detail-label">离开</text>
+          <text>{{item.endedText}}</text>
+        </view>
+        <view class="detail-row">
+          <text class="detail-label">预估停车费</text>
+          <text class="detail-strong">{{item.feeText}}</text>
+        </view>
+        <view class="detail-row" wx:if="{{item.note}}">
+          <text class="detail-label">备注</text>
+          <text class="detail-value">{{item.note}}</text>
+        </view>
+      </view>
+      <view class="photo-grid" wx:if="{{item.photos.length}}">
+        <image
+          wx:for="{{item.photos}}"
+          wx:for-item="photo"
+          wx:key="*this"
+          class="photo-item"
+          src="{{photo}}"
+          mode="aspectFill"
+          data-url="{{photo}}"
+          data-id="{{item.id}}"
+          bindtap="previewPhoto"
+        />
+      </view>
+      <view class="btn-row history-actions">
+        <button class="btn-ghost" wx:if="{{item.hasLocation}}" data-id="{{item.id}}" bindtap="navigateTo">查看位置</button>
+        <button class="btn-danger" data-id="{{item.id}}" bindtap="deleteOne">删除</button>
+      </view>
+    </view>
+    <button class="btn-danger clear-btn" bindtap="clearAll">清空全部历史记录</button>
+  </block>
+</view>

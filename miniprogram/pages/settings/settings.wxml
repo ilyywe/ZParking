@@ -1,0 +1,56 @@
+<view class="container">
+  <!-- 高级功能状态 -->
+  <view class="card">
+    <view class="card-title">高级功能</view>
+    <view wx:if="{{premium}}">
+      <view><text class="strong">{{unlockUntilText}}</text></view>
+      <view class="muted">多个停车记录、历史记录、停车费估算、多张照片均可直接使用，无需看广告。</view>
+    </view>
+    <view wx:else>
+      <view class="muted">免费版可记录 1 个停车位置、1 张照片。完整观看一次激励视频广告，解锁多个记录、历史记录、停车费估算和最多 6 张照片，有效期 {{unlockDays}} 天。</view>
+      <button class="btn-primary unlock-btn" bindtap="unlock">看广告解锁 {{unlockDays}} 天</button>
+    </view>
+    <view class="muted test-note" wx:if="{{testMode}}">当前为开发测试模式：未接入真实广告位，解锁为本地模拟，不产生广告收入。正式发布前需填真实广告位 ID 并关闭测试模式。</view>
+    <view class="muted test-note" wx:elif="{{!adConfigured && !firstRelease}}">广告位尚未配置，高级功能暂时无法通过广告解锁。</view>
+  </view>
+
+  <!-- 停车费规则 -->
+  <view class="card">
+    <view class="card-title">停车费估算规则</view>
+    <view class="muted fee-desc">按你常去停车场的收费标准填写，估算结果仅供参考，以停车场实际收费为准。</view>
+    <view class="field-row">
+      <view class="field">
+        <view class="field-label">免费时长（分钟）</view>
+        <input class="field-input" placeholder-class="input-placeholder" type="number" value="{{feeForm.freeMinutes}}" data-field="freeMinutes" bindinput="onFeeInput" disabled="{{!premium}}" />
+      </view>
+      <view class="field">
+        <view class="field-label">每小时（元）</view>
+        <input class="field-input" placeholder-class="input-placeholder" type="digit" value="{{feeForm.hourlyFee}}" data-field="hourlyFee" bindinput="onFeeInput" disabled="{{!premium}}" />
+      </view>
+      <view class="field">
+        <view class="field-label">封顶价（元）</view>
+        <input class="field-input" placeholder-class="input-placeholder" type="digit" value="{{feeForm.capFee}}" data-field="capFee" bindinput="onFeeInput" disabled="{{!premium}}" />
+      </view>
+    </view>
+    <view class="muted fee-desc">封顶价填 0 表示不封顶；超出免费时长后按小时向上取整计费。</view>
+    <button class="btn-soft save-btn" bindtap="saveFeeSettings">{{premium ? '保存规则' : '看广告解锁后设置'}}</button>
+  </view>
+
+  <!-- 数据 -->
+  <view class="card">
+    <view class="card-title">本地数据</view>
+    <view class="data-row">
+      <text>当前停车记录</text>
+      <text class="strong">{{activeCount}} 条</text>
+    </view>
+    <view class="data-row">
+      <text>历史记录</text>
+      <text class="strong">{{historyCount}} 条</text>
+    </view>
+    <view class="muted fee-desc">所有记录和照片只保存在你的手机本地，不上传服务器。换手机、删除小程序或清除数据后，记录不会恢复。</view>
+    <button class="btn-danger save-btn" bindtap="clearAllData">清除全部本地数据</button>
+  </view>
+
+  <button class="btn-ghost about-btn" bindtap="goAbout">功能与隐私说明</button>
+  <button class="btn-ghost share-btn" open-type="share">分享给朋友</button>
+</view>

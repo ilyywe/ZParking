@@ -1,0 +1,196 @@
+<view class="container">
+  <view class="warn-banner">
+    地下停车场 GPS 信号弱，定位可能偏差。最靠谱的是填好楼层、区域、车位号，再拍一张柱子编号或入口标识照片。
+  </view>
+
+  <!-- 状态卡 -->
+  <view class="card status-card">
+    <view class="status-head">
+      <view>
+        <view class="status-title">{{activeRecords.length ? '已停车' : '未停车'}}</view>
+        <view class="muted" wx:if="{{activeRecords.length}}">共 {{activeRecords.length}} 个停车记录，找车时点「导航到车旁」</view>
+        <view class="muted" wx:else>停好车后记一下位置，回来找车不迷路</view>
+      </view>
+      <view class="status-tags">
+        <text class="tag tag-premium" wx:if="{{premium}}">全功能免费</text>
+        <text class="tag tag-warn" wx:if="{{testMode}}">开发测试模式</text>
+      </view>
+    </view>
+    <button class="btn-primary big-btn" wx:if="{{!formVisible}}" bindtap="startCreate">
+      {{activeRecords.length ? '再记一个停车位置' : '记录停车位置'}}
+    </button>
+    <view class="muted premium-until" wx:if="{{premium}}">{{unlockUntilText}}</view>
+  </view>
+
+  <!-- 高级功能引导（未解锁时） -->
+  <view class="card premium-card" wx:if="{{!premium && !formVisible}}">
+    <view class="card-title">看广告解锁高级功能</view>
+    <view class="premium-list">
+      <view>· 多个停车记录（多辆车/多个停车点）</view>
+      <view>· 历史记录回看</view>
+      <view>· 停车费估算（免费时长/时费/封顶价）</view>
+      <view>· 每条记录最多 6 张现场照片</view>
+    </view>
+    <button class="btn-soft" bindtap="unlock">完整观看激励视频，解锁 {{unlockDays}} 天</button>
+    <view class="muted test-note" wx:if="{{testMode}}">当前为开发测试模式，未接入真实广告，解锁为本地模拟。</view>
+  </view>
+
+  <!-- 多记录切换 -->
+  <scroll-view class="record-tabs" scroll-x wx:if="{{activeRecords.length > 1 && !formVisible}}">
+    <view
+      wx:for="{{activeRecords}}"
+      wx:key="id"
+      class="record-tab {{item.id === selectedId ? 'record-tab-active' : ''}}"
+      data-id="{{item.id}}"
+      bindtap="selectRecord"
+    >{{item.title}}{{item.spotText ? ' · ' + item.spotText : ''}}</view>
+  </scroll-view>
+
+  <!-- 当前记录详情 -->
+  <view class="card" wx:if="{{selected && !formVisible}}">
+    <view class="detail-title">{{selected.title}}</view>
+    <view class="detail-spot" wx:if="{{selected.spotText}}">{{selected.spotText}}</view>
+    <view class="detail-spot muted-spot" wx:else>未填写楼层/车位号</view>
+
+    <view class="detail-rows">
+      <view class="detail-row">
+        <text class="detail-label">停车时间</text>
+        <text>{{selected.createdText}}</text>
+      </view>
+      <view class="detail-row">
+        <text class="detail-label">已停时长</text>
+        <text class="detail-strong">{{selected.durationText}}</text>
+      </view>
+      <view class="detail-row" wx:if="{{premium}}">
+        <text class="detail-label">预估停车费</text>
+        <text class="detail-strong">{{selected.feeText}}</text>
+      </view>
+      <view class="detail-row" wx:else bindtap="unlock">
+        <text class="detail-label">预估停车费</text>
+        <text class="fee-locked">看广告解锁 ›</text>
+      </view>
+      <view class="detail-row" wx:if="{{selected.address}}">
+        <text class="detail-label">位置</text>
+        <text class="detail-value">{{selected.address}}</text>
+      </view>
+      <view class="detail-row" wx:if="{{selected.note}}">
+        <text class="detail-label">备注</text>
+        <text class="detail-value">{{selected.note}}</text>
+      </view>
+    </view>
+
+    <map
+      wx:if="{{selected.hasLocation}}"
+      class="detail-map"
+      latitude="{{selected.latitude}}"
+      longitude="{{selected.longitude}}"
+      markers="{{selected.markers}}"
+      scale="16"
+      show-location
+    ></map>
+    <view class="muted map-note" wx:if="{{selected.hasLocation}}">地图标记为记录时的定位点，地下停车场请以楼层/车位号和照片为准。</view>
+    <view class="muted map-note" wx:else>这条记录没有定位信息，请按楼层、车位号和照片找车。</view>
+
+    <view class="photo-grid" wx:if="{{selected.photos.length}}">
+      <image
+        wx:for="{{selected.photos}}"
+        wx:key="*this"
+        class="photo-item"
+        src="{{item}}"
+        mode="aspectFill"
+        data-url="{{item}}"
+        data-source="selected"
+        bindtap="previewPhoto"
+      />
+    </view>
+
+    <button class="btn-primary big-btn" bindtap="navigateToCar">导航到车旁</button>
+    <view class="btn-row detail-actions">
+      <button class="btn-ghost" bindtap="startEdit">编辑信息</button>
+      <button class="btn-soft" bindtap="endParking">结束停车</button>
+    </view>
+    <view class="delete-link" bindtap="deleteRecord">删除这条记录</view>
+  </view>
+
+  <!-- 空状态 -->
+  <view class="card empty" wx:if="{{!activeRecords.length && !formVisible}}">
+    <view class="empty-title">还没有停车记录</view>
+    <view>停好车后点上方「记录停车位置」，填好楼层和车位号，再拍一张现场照片。</view>
+  </view>
+
+  <!-- 记录/编辑表单 -->
+  <view class="card" wx:if="{{formVisible}}">
+    <view class="card-title">{{editingId ? '编辑停车信息' : '记录停车位置'}}</view>
+
+    <view class="field">
+      <view class="field-label">定位（可选）</view>
+      <view wx:if="{{formLocation}}" class="location-box">
+        <view class="location-name">{{formLocation.locationName || '已记录当前位置'}}</view>
+        <view class="muted" wx:if="{{formLocation.address}}">{{formLocation.address}}</view>
+        <view class="muted">坐标 {{formLocation.latitude}}, {{formLocation.longitude}}<text wx:if="{{formLocation.accuracy}}"> · 精度约 {{formLocation.accuracy}} 米</text></view>
+        <view class="btn-row location-actions">
+          <button class="btn-ghost small-btn" bindtap="getCurrentLocation" loading="{{locating}}">重新定位</button>
+          <button class="btn-ghost small-btn" bindtap="chooseOnMap">地图选点</button>
+          <button class="btn-ghost small-btn" bindtap="clearFormLocation">清除定位</button>
+        </view>
+      </view>
+      <view wx:else>
+        <view class="btn-row">
+          <button class="btn-soft" bindtap="getCurrentLocation" loading="{{locating}}">获取当前位置</button>
+          <button class="btn-ghost" bindtap="chooseOnMap">地图选点</button>
+        </view>
+        <view class="muted field-hint">不定位也可以，只填楼层和车位号同样能找车。地下停车场定位可能不准。</view>
+      </view>
+    </view>
+
+    <view class="field">
+      <view class="field-label">停车场名称</view>
+      <input class="field-input" placeholder-class="input-placeholder" placeholder="如：万达广场地下停车场" value="{{form.parkingName}}" data-field="parkingName" bindinput="onFieldInput" maxlength="40" />
+    </view>
+
+    <view class="field-row">
+      <view class="field">
+        <view class="field-label">楼层</view>
+        <input class="field-input" placeholder-class="input-placeholder" placeholder="如：B2" value="{{form.floor}}" data-field="floor" bindinput="onFieldInput" maxlength="12" />
+      </view>
+      <view class="field">
+        <view class="field-label">区域</view>
+        <input class="field-input" placeholder-class="input-placeholder" placeholder="如：C区" value="{{form.area}}" data-field="area" bindinput="onFieldInput" maxlength="12" />
+      </view>
+      <view class="field">
+        <view class="field-label">车位号</view>
+        <input class="field-input" placeholder-class="input-placeholder" placeholder="如：128" value="{{form.spot}}" data-field="spot" bindinput="onFieldInput" maxlength="12" />
+      </view>
+    </view>
+
+    <view class="field">
+      <view class="field-label">备注</view>
+      <input class="field-input" placeholder-class="input-placeholder" placeholder="如：靠近3号电梯，柱子编号C-128" value="{{form.note}}" data-field="note" bindinput="onFieldInput" maxlength="80" />
+    </view>
+
+    <view class="field">
+      <view class="field-label">现场照片（{{formPhotos.length}}/{{photoLimit}}）</view>
+      <view class="photo-grid">
+        <view wx:for="{{formPhotos}}" wx:key="*this" class="photo-wrap">
+          <image class="photo-item" src="{{item}}" mode="aspectFill" data-url="{{item}}" data-source="form" bindtap="previewPhoto" />
+          <view class="photo-remove" data-index="{{index}}" bindtap="removeFormPhoto">×</view>
+        </view>
+        <view class="photo-add" wx:if="{{formPhotos.length < photoLimit}}" bindtap="addPhotos">
+          <view class="photo-add-icon">＋</view>
+          <view class="photo-add-text">拍照/选图</view>
+        </view>
+        <view class="photo-add photo-add-locked" wx:elif="{{!premium}}" bindtap="addPhotos">
+          <view class="photo-add-icon">🔒</view>
+          <view class="photo-add-text">看广告加照片</view>
+        </view>
+      </view>
+      <view class="muted field-hint">拍柱子编号、区域标识或入口方向，找车时最有用。照片只存在你的手机本地。</view>
+    </view>
+
+    <button class="btn-primary big-btn" bindtap="saveRecord" loading="{{saving}}">保存停车位置</button>
+    <button class="btn-ghost cancel-btn" bindtap="cancelForm">取消</button>
+  </view>
+
+  <button class="btn-ghost share-btn" open-type="share">分享给朋友</button>
+  <view class="muted footer-note">所有记录和照片只保存在你的手机本地，不上传服务器。换手机后记录不会自动同步。</view>
+</view>

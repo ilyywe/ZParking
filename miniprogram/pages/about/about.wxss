@@ -1,0 +1,12 @@
+.para {
+  color: #4a5468;
+  margin-bottom: 16rpx;
+  line-height: 1.65;
+  word-break: break-word;
+}
+
+.card-title,
+.strong {
+  line-height: 1.4;
+  word-break: break-word;
+}

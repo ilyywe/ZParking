@@ -1,0 +1,499 @@
+const config = require('../../config/index');
+const store = require('../../utils/store');
+const ad = require('../../utils/ad');
+const photosUtil = require('../../utils/photos');
+const { ensurePrivacyAuthorize } = require('../../utils/privacy');
+const { formatDateTime, formatDate, formatDuration, calcFee, formatMoney } = require('../../utils/time');
+
+function spotTextOf(r) {
+  const parts = [];
+  if (r.floor) parts.push(r.floor);
+  if (r.area) parts.push(r.area);
+  if (r.spot) parts.push(r.spot + '号车位');
+  return parts.join(' · ');
+}
+
+function decorate(r, premium, feeSettings) {
+  const hasLocation = typeof r.latitude === 'number' && typeof r.longitude === 'number';
+  const fee = calcFee(r.createdAt, Date.now(), feeSettings);
+  return Object.assign({}, r, {
+    title: r.parkingName || r.locationName || '停车记录',
+    spotText: spotTextOf(r),
+    createdText: formatDateTime(r.createdAt),
+    durationText: formatDuration(Date.now() - r.createdAt),
+    feeText: formatMoney(fee.fee),
+    hasLocation,
+    markers: hasLocation
+      ? [{ id: 1, latitude: r.latitude, longitude: r.longitude, title: '我的车', width: 28, height: 36 }]
+      : []
+  });
+}
+
+Page({
+  data: {
+    premium: false,
+    unlockUntilText: '',
+    testMode: config.AD_TEST_MODE,
+    unlockDays: config.UNLOCK_DAYS,
+    activeRecords: [],
+    selectedId: '',
+    selected: null,
+    formVisible: false,
+    editingId: '',
+    form: { parkingName: '', floor: '', area: '', spot: '', note: '' },
+    formLocation: null,
+    formPhotos: [],
+    photoLimit: config.FREE_PHOTO_LIMIT,
+    locating: false,
+    saving: false
+  },
+
+  _timer: null,
+  _formOriginalPhotos: [],
+  _formAddedPhotos: [],
+
+  onLoad() {
+    this.refresh();
+  },
+
+  onShow() {
+    this.refresh();
+    this.startTimer();
+  },
+
+  onHide() {
+    this.stopTimer();
+  },
+
+  onUnload() {
+    this.stopTimer();
+  },
+
+  startTimer() {
+    this.stopTimer();
+    this._timer = setInterval(() => this.refresh(), 30000);
+  },
+
+  stopTimer() {
+    if (this._timer) {
+      clearInterval(this._timer);
+      this._timer = null;
+    }
+  },
+
+  refresh() {
+    const premium = store.isPremium();
+    const feeSettings = store.getFeeSettings();
+    const activeRecords = store.getActiveRecords().map((r) => decorate(r, premium, feeSettings));
+    let selectedId = this.data.selectedId;
+    if (!activeRecords.some((r) => r.id === selectedId)) {
+      selectedId = activeRecords.length ? activeRecords[0].id : '';
+    }
+    const selected = activeRecords.find((r) => r.id === selectedId) || null;
+    this.setData({
+      premium,
+      unlockUntilText: config.FIRST_RELEASE_ALL_FREE
+        ? '首发版全功能免费开放'
+        : premium ? '高级功能已解锁至 ' + formatDate(store.getUnlockUntil()) : '',
+      activeRecords,
+      selectedId,
+      selected,
+      photoLimit: premium ? config.PREMIUM_PHOTO_LIMIT : config.FREE_PHOTO_LIMIT
+    });
+  },
+
+  onShareAppMessage() {
+    return {
+      title: 'MyParking：停好车记一下，找车不迷路',
+      path: '/pages/index/index'
+    };
+  },
+
+  onShareTimeline() {
+    return { title: 'MyParking：停好车记一下，找车不迷路' };
+  },
+
+  selectRecord(e) {
+    this.setData({ selectedId: e.currentTarget.dataset.id }, () => this.refresh());
+  },
+
+  promptUnlock(content) {
+    wx.showModal({
+      title: '高级功能',
+      content,
+      confirmText: '看广告解锁',
+      cancelText: '再想想',
+      success: (res) => {
+        if (res.confirm) this.unlock();
+      }
+    });
+  },
+
+  unlock() {
+    ad.unlockPremium().then(() => this.refresh());
+  },
+
+  startCreate() {
+    if (!this.data.premium && this.data.activeRecords.length >= 1) {
+      this.promptUnlock(
+        '免费版只能同时记录 1 个停车位置。完整观看一次激励视频广告，可解锁多个停车记录、历史记录、停车费估算和多张照片，有效期 ' +
+          config.UNLOCK_DAYS + ' 天。'
+      );
+      return;
+    }
+    this._formOriginalPhotos = [];
+    this._formAddedPhotos = [];
+    this.setData({
+      formVisible: true,
+      editingId: '',
+      form: { parkingName: '', floor: '', area: '', spot: '', note: '' },
+      formLocation: null,
+      formPhotos: []
+    });
+  },
+
+  startEdit() {
+    const r = this.data.selected;
+    if (!r) return;
+    this._formOriginalPhotos = (r.photos || []).slice();
+    this._formAddedPhotos = [];
+    this.setData({
+      formVisible: true,
+      editingId: r.id,
+      form: {
+        parkingName: r.parkingName || '',
+        floor: r.floor || '',
+        area: r.area || '',
+        spot: r.spot || '',
+        note: r.note || ''
+      },
+      formLocation: r.hasLocation
+        ? {
+            latitude: r.latitude,
+            longitude: r.longitude,
+            locationName: r.locationName || '',
+            address: r.address || '',
+            accuracy: r.accuracy || null
+          }
+        : null,
+      formPhotos: (r.photos || []).slice()
+    });
+  },
+
+  cancelForm() {
+    // 取消时删除本次新加的照片文件，原有照片保留
+    photosUtil.removePhotoFiles(this._formAddedPhotos);
+    this._formAddedPhotos = [];
+    this._formOriginalPhotos = [];
+    this.setData({ formVisible: false, editingId: '' });
+  },
+
+  onFieldInput(e) {
+    const field = e.currentTarget.dataset.field;
+    this.setData({ ['form.' + field]: e.detail.value });
+  },
+
+  guideLocationAuth() {
+    wx.showModal({
+      title: '需要定位权限',
+      content: '你之前拒绝了定位授权。开启后才能记录停车位置并导航找车；也可以不开启，手动填写楼层和车位号。',
+      confirmText: '去开启',
+      cancelText: '手动填写',
+      success: (res) => {
+        if (!res.confirm) return;
+        wx.openSetting({
+          success: (settingRes) => {
+            if (settingRes.authSetting['scope.userLocation']) {
+              this.getCurrentLocation();
+            } else {
+              wx.showToast({ title: '未开启定位，可手动填写', icon: 'none' });
+            }
+          }
+        });
+      }
+    });
+  },
+
+  getCurrentLocation() {
+    if (this.data.locating) return;
+    ensurePrivacyAuthorize()
+      .then(() => {
+        this.setData({ locating: true });
+        wx.getLocation({
+          type: 'gcj02',
+          isHighAccuracy: true,
+          highAccuracyExpireTime: 4000,
+          success: (res) => {
+            this.setData({
+              locating: false,
+              formLocation: {
+                latitude: res.latitude,
+                longitude: res.longitude,
+                locationName: '',
+                address: '',
+                accuracy: res.accuracy || null
+              }
+            });
+            wx.showToast({ title: '已获取当前位置', icon: 'success' });
+          },
+          fail: (err) => {
+            this.setData({ locating: false });
+            const msg = (err && err.errMsg) || '';
+            if (msg.indexOf('auth') >= 0 || msg.indexOf('authorize') >= 0 || msg.indexOf('permission') >= 0) {
+              this.guideLocationAuth();
+            } else {
+              wx.showModal({
+                title: '定位失败',
+                content: '地下停车场信号弱时定位容易失败或偏差较大。可以改用「地图选点」，或直接手动填写楼层、区域和车位号并拍照记录。',
+                showCancel: false,
+                confirmText: '知道了'
+              });
+            }
+          }
+        });
+      })
+      .catch(() => {
+        wx.showToast({ title: '需要同意隐私指引后才能定位', icon: 'none' });
+      });
+  },
+
+  chooseOnMap() {
+    ensurePrivacyAuthorize()
+      .then(() => {
+        const loc = this.data.formLocation;
+        const options = {};
+        if (loc) {
+          options.latitude = loc.latitude;
+          options.longitude = loc.longitude;
+        }
+        wx.chooseLocation(Object.assign(options, {
+          success: (res) => {
+            this.setData({
+              formLocation: {
+                latitude: res.latitude,
+                longitude: res.longitude,
+                locationName: res.name || '',
+                address: res.address || '',
+                accuracy: null
+              }
+            });
+          },
+          fail: (err) => {
+            const msg = (err && err.errMsg) || '';
+            if (msg.indexOf('cancel') >= 0) return;
+            if (msg.indexOf('auth') >= 0 || msg.indexOf('authorize') >= 0 || msg.indexOf('permission') >= 0) {
+              this.guideLocationAuth();
+            } else {
+              wx.showToast({ title: '选点失败，可手动填写', icon: 'none' });
+            }
+          }
+        }));
+      })
+      .catch(() => {
+        wx.showToast({ title: '需要同意隐私指引后才能选点', icon: 'none' });
+      });
+  },
+
+  clearFormLocation() {
+    this.setData({ formLocation: null });
+  },
+
+  addPhotos() {
+    const limit = this.data.photoLimit;
+    const current = this.data.formPhotos.length;
+    if (current >= limit) {
+      if (!this.data.premium) {
+        this.promptUnlock(
+          '免费版每个记录只能保存 ' + config.FREE_PHOTO_LIMIT +
+            ' 张照片。完整观看一次激励视频广告，可解锁最多 ' +
+            config.PREMIUM_PHOTO_LIMIT + ' 张照片等高级功能，有效期 ' +
+            config.UNLOCK_DAYS + ' 天。'
+        );
+      } else {
+        wx.showToast({ title: '最多保存 ' + limit + ' 张照片', icon: 'none' });
+      }
+      return;
+    }
+    ensurePrivacyAuthorize()
+      .then(() => {
+        wx.chooseMedia({
+          count: limit - current,
+          mediaType: ['image'],
+          sourceType: ['camera', 'album'],
+          sizeType: ['compressed'],
+          success: (res) => {
+            const tempPaths = (res.tempFiles || []).map((f) => f.tempFilePath);
+            if (!tempPaths.length) return;
+            wx.showLoading({ title: '保存照片中' });
+            photosUtil
+              .persistPhotos(tempPaths)
+              .then((savedPaths) => {
+                wx.hideLoading();
+                if (!savedPaths.length) {
+                  wx.showToast({ title: '照片保存失败，请重试', icon: 'none' });
+                  return;
+                }
+                this._formAddedPhotos = this._formAddedPhotos.concat(savedPaths);
+                this.setData({ formPhotos: this.data.formPhotos.concat(savedPaths) });
+              })
+              .catch(() => {
+                wx.hideLoading();
+                wx.showToast({ title: '照片保存失败，请重试', icon: 'none' });
+              });
+          },
+          fail: (err) => {
+            const msg = (err && err.errMsg) || '';
+            if (msg.indexOf('cancel') >= 0) return;
+            wx.showToast({ title: '未能打开相机/相册', icon: 'none' });
+          }
+        });
+      })
+      .catch(() => {
+        wx.showToast({ title: '需要同意隐私指引后才能拍照/选图', icon: 'none' });
+      });
+  },
+
+  removeFormPhoto(e) {
+    const index = e.currentTarget.dataset.index;
+    const photos = this.data.formPhotos.slice();
+    const removed = photos.splice(index, 1)[0];
+    // 本次新加的照片被移除时立即删文件；原有照片等保存成功后再删，取消编辑可恢复
+    if (this._formAddedPhotos.indexOf(removed) >= 0) {
+      photosUtil.removePhotoFiles([removed]);
+      this._formAddedPhotos = this._formAddedPhotos.filter((p) => p !== removed);
+    }
+    this.setData({ formPhotos: photos });
+  },
+
+  previewPhoto(e) {
+    const url = e.currentTarget.dataset.url;
+    const source = e.currentTarget.dataset.source;
+    const urls =
+      source === 'form'
+        ? this.data.formPhotos
+        : (this.data.selected && this.data.selected.photos) || [];
+    if (!url || !urls.length) return;
+    wx.previewImage({ current: url, urls });
+  },
+
+  saveRecord() {
+    if (this.data.saving) return;
+    const form = this.data.form;
+    const loc = this.data.formLocation;
+    const hasInfo =
+      !!loc ||
+      form.parkingName.trim() ||
+      form.floor.trim() ||
+      form.area.trim() ||
+      form.spot.trim() ||
+      this.data.formPhotos.length > 0;
+    if (!hasInfo) {
+      wx.showToast({ title: '请先定位，或填写停车场/楼层/车位号', icon: 'none' });
+      return;
+    }
+
+    const editingId = this.data.editingId;
+    const existing = editingId
+      ? store.loadRecords().find((r) => r.id === editingId)
+      : null;
+
+    const record = {
+      id: existing ? existing.id : store.uid(),
+      status: 'active',
+      createdAt: existing ? existing.createdAt : Date.now(),
+      endedAt: null,
+      latitude: loc ? loc.latitude : null,
+      longitude: loc ? loc.longitude : null,
+      locationName: loc ? loc.locationName || '' : '',
+      address: loc ? loc.address || '' : '',
+      accuracy: loc ? loc.accuracy || null : null,
+      parkingName: form.parkingName.trim(),
+      floor: form.floor.trim(),
+      area: form.area.trim(),
+      spot: form.spot.trim(),
+      note: form.note.trim(),
+      photos: this.data.formPhotos.slice()
+    };
+
+    this.setData({ saving: true });
+    store.upsertRecord(record);
+    // 保存成功后，删除编辑时被移除的原有照片文件
+    const removedOriginals = this._formOriginalPhotos.filter(
+      (p) => record.photos.indexOf(p) < 0
+    );
+    photosUtil.removePhotoFiles(removedOriginals);
+    this._formOriginalPhotos = [];
+    this._formAddedPhotos = [];
+    this.setData(
+      { saving: false, formVisible: false, editingId: '', selectedId: record.id },
+      () => this.refresh()
+    );
+    wx.showToast({ title: existing ? '已更新' : '停车位置已记录', icon: 'success' });
+  },
+
+  navigateToCar() {
+    const r = this.data.selected;
+    if (!r) return;
+    if (!r.hasLocation) {
+      wx.showToast({ title: '这条记录没有定位，请按楼层/车位号找车', icon: 'none' });
+      return;
+    }
+    wx.openLocation({
+      latitude: r.latitude,
+      longitude: r.longitude,
+      name: r.parkingName || r.locationName || '停车位置',
+      address: r.address || r.spotText || '',
+      scale: 18,
+      fail: () => wx.showToast({ title: '打开地图失败', icon: 'none' })
+    });
+  },
+
+  endParking() {
+    const r = this.data.selected;
+    if (!r) return;
+    const premium = this.data.premium;
+    wx.showModal({
+      title: '结束停车',
+      content: premium
+        ? '确认已经找到车并结束这次停车？记录会移入历史记录。'
+        : '确认已经找到车并结束这次停车？免费版结束停车后会清除这条记录和照片。',
+      confirmText: '结束停车',
+      cancelText: '再想想',
+      success: (res) => {
+        if (!res.confirm) return;
+        if (premium) {
+          const record = store.loadRecords().find((x) => x.id === r.id);
+          if (record) {
+            record.status = 'ended';
+            record.endedAt = Date.now();
+            store.upsertRecord(record);
+          }
+        } else {
+          photosUtil.removePhotoFiles(r.photos || []);
+          store.deleteRecord(r.id);
+        }
+        this.setData({ selectedId: '' }, () => this.refresh());
+        wx.showToast({ title: '已结束停车', icon: 'success' });
+      }
+    });
+  },
+
+  deleteRecord() {
+    const r = this.data.selected;
+    if (!r) return;
+    wx.showModal({
+      title: '删除记录',
+      content: '删除后这条停车记录和照片将无法恢复，确定删除吗？',
+      confirmText: '删除',
+      confirmColor: '#d64545',
+      cancelText: '取消',
+      success: (res) => {
+        if (!res.confirm) return;
+        photosUtil.removePhotoFiles(r.photos || []);
+        store.deleteRecord(r.id);
+        this.setData({ selectedId: '' }, () => this.refresh());
+        wx.showToast({ title: '已删除', icon: 'success' });
+      }
+    });
+  }
+});
