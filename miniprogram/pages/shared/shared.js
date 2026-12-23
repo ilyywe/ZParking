@@ -63,6 +63,7 @@ Page({
       path: '/pages/shared/shared?' + buildShareQuery({
         parkingName: info.parkingName, floor: info.floor, area: info.area,
         spot: info.spot, note: info.note, createdAt: info.createdAt,
+        vehicleName: info.vehicleText || '',
         latitude: info.latitude, longitude: info.longitude, address: info.address
       })
     };

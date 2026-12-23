@@ -12,7 +12,7 @@ function parseFeeRuleForm(f) {
     const raw = String(f[formField] === undefined || f[formField] === null ? '' : f[formField]).trim();
     if (!raw) continue;
     const n = Number(raw);
-    if (!isFinite(n) || n < 0) return null;
+    if (!isFinite(n) || n < 0 || n > 100000) return null;
     rule[ruleField] = ruleField === 'freeMinutes' ? Math.floor(n) : Math.round(n * 100) / 100;
   }
   return rule;
@@ -53,13 +53,15 @@ Page({
 
   saveVehicle() {
     const f = this.data.vehicleForm;
-    if (!f.name.trim()) { wx.showToast({ title: '请填写车辆名称', icon: 'none' }); return; }
-    store.upsertVehicle({
+    if (!String(f.name || '').trim()) { wx.showToast({ title: '请填写车辆名称', icon: 'none' }); return; }
+    const existingV = f.id ? this.data.vehicles.find((x) => x.id === f.id) : null;
+    if (f.id && !existingV) { wx.showToast({ title: '车辆已不存在，请刷新后重试', icon: 'none' }); this.cancelVehicleEdit(); this.refresh(); return; }
+    store.upsertVehicle(Object.assign({}, existingV || {}, {
       id: f.id || store.uid(),
-      name: f.name.trim(),
-      plateTail: f.plateTail.trim(),
-      color: f.color.trim()
-    });
+      name: String(f.name).trim(),
+      plateTail: String(f.plateTail || '').trim().slice(0, 6),
+      color: String(f.color || '').trim()
+    }));
     this.setData({ vehicleForm: { id: '', name: '', plateTail: '', color: '' } });
     this.refresh();
     wx.showToast({ title: '车辆已保存', icon: 'success' });
@@ -87,6 +89,7 @@ Page({
       success: (res) => {
         if (!res.confirm) return;
         store.deleteVehicle(id);
+        if (this.data.vehicleForm.id === id) this.cancelVehicleEdit();
         this.refresh();
         wx.showToast({ title: '已删除', icon: 'success' });
       }
@@ -95,16 +98,22 @@ Page({
 
   saveFavorite() {
     const f = this.data.favoriteForm;
-    if (!f.name.trim()) { wx.showToast({ title: '请填写停车场名称', icon: 'none' }); return; }
+    if (!String(f.name || '').trim()) { wx.showToast({ title: '请填写停车场名称', icon: 'none' }); return; }
+    const dup = this.data.favorites.find((x) => x.id !== f.id &&
+      String(x.name || '').trim() === String(f.name).trim());
+    if (dup) { wx.showToast({ title: '已有同名常用停车场，请改名区分', icon: 'none' }); return; }
     const feeRule = parseFeeRuleForm(f);
     if (!feeRule) { wx.showToast({ title: '停车费规则请填数字，留空表示用全局规则', icon: 'none' }); return; }
     const existing = f.id ? this.data.favorites.find((x) => x.id === f.id) : null;
-    store.upsertFavorite(Object.assign({}, existing || {}, {
+    if (f.id && !existing) { wx.showToast({ title: '常用停车场已不存在，请刷新后重试', icon: 'none' }); this.cancelFavoriteEdit(); this.refresh(); return; }
+    const base = Object.assign({}, existing || {});
+    delete base.feeRuleText;
+    store.upsertFavorite(Object.assign(base, {
       id: f.id || store.uid(),
-      name: f.name.trim(),
-      floor: f.floor.trim(),
-      area: f.area.trim(),
-      note: f.note.trim(),
+      name: String(f.name).trim(),
+      floor: String(f.floor || '').trim(),
+      area: String(f.area || '').trim(),
+      note: String(f.note || '').trim(),
       feeRule
     }));
     this.setData({ favoriteForm: emptyFavoriteForm() });
@@ -134,6 +143,7 @@ Page({
       success: (res) => {
         if (!res.confirm) return;
         store.deleteFavorite(id);
+        if (this.data.favoriteForm.id === id) this.cancelFavoriteEdit();
         this.refresh();
         wx.showToast({ title: '已删除', icon: 'success' });
       }

@@ -14,8 +14,12 @@ Page({
     vehicleCount: 0,
     favoriteCount: 0,
     importText: '',
-    showImport: false
+    showImport: false,
+    feeDirty: false
   },
+  _navBusy: false,
+  _exportBusy: false,
+  _modalBusy: false,
 
   onShow() {
     this.refresh();
@@ -28,7 +32,7 @@ Page({
     this.setData({
       premium,
       showPremiumFeatures,
-      feeForm: {
+      feeForm: this.data.feeDirty ? this.data.feeForm : {
         freeMinutes: String(fee.freeMinutes),
         hourlyFee: String(fee.hourlyFee),
         capFee: String(fee.capFee)
@@ -54,7 +58,7 @@ Page({
 
   onFeeInput(e) {
     const field = e.currentTarget.dataset.field;
-    this.setData({ ['feeForm.' + field]: e.detail.value });
+    this.setData({ ['feeForm.' + field]: e.detail.value, feeDirty: true });
   },
 
   saveFeeSettings() {
@@ -63,15 +67,25 @@ Page({
       return;
     }
     const f = this.data.feeForm;
-    const freeMinutes = Math.max(0, Math.floor(Number(f.freeMinutes) || 0));
-    const hourlyFee = Math.max(0, Number(f.hourlyFee) || 0);
-    const capFee = Math.max(0, Number(f.capFee) || 0);
-    store.saveFeeSettings({ freeMinutes, hourlyFee, capFee });
+    const raw = [f.freeMinutes, f.hourlyFee, f.capFee].map((v) => String(v == null ? '' : v).trim());
+    const nums = raw.map(Number);
+    if (raw.some((v) => v === '') || nums.some((n) => !isFinite(n) || n < 0 || n > 100000)) {
+      wx.showToast({ title: '规则请填完整数字（封顶填0表示不封顶）', icon: 'none' });
+      return;
+    }
+    const freeMinutes = Math.floor(nums[0]);
+    const hourlyFee = Math.round(nums[1] * 100) / 100;
+    const capFee = Math.round(nums[2] * 100) / 100;
+    try { store.saveFeeSettings({ freeMinutes, hourlyFee, capFee }); }
+    catch (e) { wx.showToast({ title: '保存失败，请重试', icon: 'none' }); return; }
+    this.setData({ feeDirty: false });
     this.refresh();
     wx.showToast({ title: '停车费规则已保存', icon: 'success' });
   },
 
   clearAllData() {
+    if (this._modalBusy) return;
+    this._modalBusy = true;
     wx.showModal({
       title: '清除全部本地数据',
       content: '将删除全部停车记录、历史记录、照片（含标注图）、车辆、常用停车场和停车费规则，无法恢复，确定清除吗？',
@@ -79,16 +93,24 @@ Page({
       confirmColor: '#d64545',
       cancelText: '取消',
       success: (res) => {
+        this._modalBusy = false;
         if (!res.confirm) return;
         const records = store.clearAllData();
-        records.forEach((r) => photosUtil.removePhotoFiles(r.photos || []));
+        const allPhotos = [];
+        records.forEach((r) => (r.photos || []).forEach((p) => allPhotos.push(p)));
+        photosUtil.removePhotoFiles(allPhotos);
+        try { wx.getFileSystemManager().unlinkSync(wx.env.USER_DATA_PATH + '/zparking-backup.json'); } catch (e) {}
+        this.setData({ importText: '', showImport: false, feeDirty: false });
         this.refresh();
         wx.showToast({ title: '已清除', icon: 'success' });
-      }
+      },
+      fail: () => { this._modalBusy = false; }
     });
   },
 
   exportBackup() {
+    if (this._exportBusy) return;
+    this._exportBusy = true;
     const backup = buildBackup({
       records: store.loadRecords(),
       vehicles: store.getVehicles(),
@@ -100,6 +122,7 @@ Page({
     try {
       wx.getFileSystemManager().writeFileSync(filePath, text, 'utf8');
     } catch (e) {
+      this._exportBusy = false;
       wx.showToast({ title: '备份文件生成失败', icon: 'none' });
       return;
     }
@@ -107,9 +130,16 @@ Page({
       wx.shareFileMessage({
         filePath,
         fileName: 'ZParking备份.json',
-        fail: () => wx.showToast({ title: '已生成备份，可重新导出分享', icon: 'none' })
+        success: () => { this._exportBusy = false; },
+        fail: (err) => {
+          this._exportBusy = false;
+          if (String((err && err.errMsg) || '').indexOf('cancel') < 0) {
+            wx.showToast({ title: '分享备份失败，可重新导出', icon: 'none' });
+          }
+        }
       });
     } else {
+      this._exportBusy = false;
       wx.showToast({ title: '当前微信版本不支持分享文件', icon: 'none' });
     }
   },
@@ -131,17 +161,34 @@ Page({
     const d = result.data;
     wx.showModal({
       title: '确认导入恢复',
-      content: '将用备份覆盖当前全部数据：' + d.records.length + ' 条记录、' + d.vehicles.length + ' 辆车、' + d.favorites.length + ' 个常用停车场。照片不在备份内，导入后记录不带照片。确定导入吗？',
+      content: '将用备份覆盖当前全部数据：' + d.records.length + ' 条记录、' + d.vehicles.length + ' 辆车、' + d.favorites.length + ' 个常用停车场。' +
+        (result.dropped ? '备份中有 ' + result.dropped + ' 条无效数据将被跳过。' : '') +
+        '照片不在备份内，导入后记录不带照片。确定导入吗？',
       confirmText: '确认导入',
       cancelText: '取消',
       success: (res) => {
         if (!res.confirm) return;
-        store.loadRecords().forEach((r) => photosUtil.removePhotoFiles(r.photos || []));
-        store.saveRecords(d.records);
-        store.saveVehicles(d.vehicles);
-        store.saveFavorites(d.favorites);
-        if (d.feeSettings && Object.keys(d.feeSettings).length) store.saveFeeSettings(d.feeSettings);
-        this.setData({ importText: '', showImport: false });
+        const old = {
+          records: store.loadRecords(), vehicles: store.getVehicles(),
+          favorites: store.getFavorites(), feeSettings: store.getFeeSettings()
+        };
+        try {
+          store.saveRecords(d.records);
+          store.saveVehicles(d.vehicles);
+          store.saveFavorites(d.favorites);
+          if (d.feeSettings && Object.keys(d.feeSettings).length) store.saveFeeSettings(d.feeSettings);
+        } catch (e) {
+          try {
+            store.saveRecords(old.records); store.saveVehicles(old.vehicles);
+            store.saveFavorites(old.favorites); store.saveFeeSettings(old.feeSettings);
+          } catch (e2) {}
+          wx.showToast({ title: '导入失败，已保留原数据', icon: 'none' });
+          return;
+        }
+        const oldPhotos = [];
+        old.records.forEach((r) => (r.photos || []).forEach((p) => oldPhotos.push(p)));
+        photosUtil.removeUnreferencedPhotoFiles(oldPhotos, store.loadRecords());
+        this.setData({ importText: '', showImport: false, feeDirty: false });
         this.refresh();
         wx.showToast({ title: '导入恢复成功', icon: 'success' });
       }
@@ -149,10 +196,14 @@ Page({
   },
 
   goGarage() {
-    wx.navigateTo({ url: '/pages/garage/garage' });
+    if (this._navBusy) return;
+    this._navBusy = true;
+    wx.navigateTo({ url: '/pages/garage/garage', complete: () => { setTimeout(() => { this._navBusy = false; }, 600); } });
   },
 
   goAbout() {
-    wx.navigateTo({ url: '/pages/about/about' });
+    if (this._navBusy) return;
+    this._navBusy = true;
+    wx.navigateTo({ url: '/pages/about/about', complete: () => { setTimeout(() => { this._navBusy = false; }, 600); } });
   }
 });

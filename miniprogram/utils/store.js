@@ -12,10 +12,41 @@ function uid() {
   return 'r_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 10);
 }
 
+function sanitizeRecord(r) {
+  if (!r || typeof r !== 'object' || Array.isArray(r)) return null;
+  if (!r.id || !isFinite(Number(r.createdAt)) || Number(r.createdAt) <= 0) return null;
+  const out = Object.assign({}, r);
+  out.id = String(r.id);
+  out.createdAt = Number(r.createdAt);
+  out.status = r.status === 'ended' ? 'ended' : 'active';
+  out.endedAt = out.status === 'ended' && isFinite(Number(r.endedAt)) && Number(r.endedAt) >= out.createdAt
+    ? Number(r.endedAt) : (out.status === 'ended' ? out.createdAt : null);
+  const lat = Number(r.latitude); const lng = Number(r.longitude);
+  const hasLoc = r.latitude != null && r.longitude != null && isFinite(lat) && isFinite(lng) &&
+    Math.abs(lat) <= 90 && Math.abs(lng) <= 180;
+  out.latitude = hasLoc ? lat : null;
+  out.longitude = hasLoc ? lng : null;
+  ['parkingName','locationName','address','floor','area','spot','note','vehicleId','vehicleName','vehiclePlateTail','vehicleColor']
+    .forEach((k) => { out[k] = typeof r[k] === 'string' ? r[k] : ''; });
+  out.photos = Array.isArray(r.photos) ? r.photos.filter((p) => typeof p === 'string' && p) : [];
+  ['feeSnapshot','durationMinutesSnapshot'].forEach((k) => {
+    const v = r[k];
+    out[k] = v != null && v !== '' && isFinite(Number(v)) && Number(v) >= 0 ? Number(v) : null;
+  });
+  out.accuracy = r.accuracy != null && isFinite(Number(r.accuracy)) && Number(r.accuracy) >= 0 ? Number(r.accuracy) : null;
+  return out;
+}
+
 function loadRecords() {
   try {
     const list = wx.getStorageSync(RECORDS_KEY);
-    return Array.isArray(list) ? list : [];
+    if (!Array.isArray(list)) return [];
+    const seen = {};
+    return list.map(sanitizeRecord).filter((r) => {
+      if (!r || seen[r.id]) return false;
+      seen[r.id] = true;
+      return true;
+    });
   } catch (e) {
     return [];
   }
@@ -105,8 +136,15 @@ const DEFAULT_FEE_SETTINGS = {
 function getFeeSettings() {
   try {
     const saved = wx.getStorageSync(FEE_SETTINGS_KEY);
-    if (saved && typeof saved === 'object') {
-      return Object.assign({}, DEFAULT_FEE_SETTINGS, saved);
+    if (saved && typeof saved === 'object' && !Array.isArray(saved)) {
+      const out = Object.assign({}, DEFAULT_FEE_SETTINGS);
+      ['freeMinutes','hourlyFee','capFee'].forEach((k) => {
+        const n = Number(saved[k]);
+        if (saved[k] != null && saved[k] !== '' && isFinite(n) && n >= 0) {
+          out[k] = k === 'freeMinutes' ? Math.floor(n) : Math.round(n * 100) / 100;
+        }
+      });
+      return out;
     }
   } catch (e) {
     // ignore
@@ -163,7 +201,8 @@ function resolveFeeSettings(recordOrRule, globalSettings) {
  */
 function bindFeeRuleSnapshot(favorite, globalSettings) {
   if (!favorite || !hasFeeRule(favorite.feeRule)) return null;
-  return Object.assign(resolveFeeSettings(favorite.feeRule, globalSettings), {
+  // 只锁定专属字段，留空项始终动态回退全局规则（与界面承诺一致）
+  return Object.assign(normalizeFeeRule(favorite.feeRule), {
     favoriteId: favorite.id || '',
     favoriteName: favorite.name || ''
   });
@@ -180,7 +219,12 @@ function findFavoriteByName(favorites, names) {
 function loadList(key) {
   try {
     const list = wx.getStorageSync(key);
-    return Array.isArray(list) ? list : [];
+    if (!Array.isArray(list)) return [];
+    const seen = {};
+    return list.filter((v) => v && typeof v === 'object' && !Array.isArray(v) && v.id)
+      .map((v) => Object.assign({}, v, { id: String(v.id),
+        name: typeof v.name === 'string' ? v.name : '' }))
+      .filter((v) => { if (seen[v.id]) return false; seen[v.id] = true; return true; });
   } catch (e) { return []; }
 }
 
@@ -222,6 +266,7 @@ function clearAllData() {
 
 module.exports = {
   uid,
+  sanitizeRecord,
   loadRecords,
   saveRecords,
   getActiveRecords,

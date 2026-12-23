@@ -24,6 +24,8 @@ Page({
   _dpr: 1,
   _strokes: [],
   _current: null,
+  _alive: true,
+  _navTimer: null,
 
   onLoad(options) {
     this._recordId = options && options.recordId ? decodeURIComponent(options.recordId) : '';
@@ -35,6 +37,11 @@ Page({
 
   onReady() {
     this.initCanvas();
+  },
+
+  onUnload() {
+    this._alive = false;
+    if (this._navTimer) { clearTimeout(this._navTimer); this._navTimer = null; }
   },
 
   initCanvas() {
@@ -181,7 +188,13 @@ Page({
   },
 
   cancel() {
+    if (this.data.saving) return;
     wx.navigateBack({ fail: () => {} });
+  },
+
+  onTouchCancel() {
+    this._current = null;
+    this.redraw();
   },
 
   save() {
@@ -195,8 +208,8 @@ Page({
       return;
     }
     const record = store.getRecordById(this._recordId);
-    if (!record) {
-      wx.showToast({ title: '记录已不存在，未保存标注', icon: 'none' });
+    if (!record || record.status !== 'active' || (record.photos || []).indexOf(this._photoPath) < 0) {
+      wx.showToast({ title: '记录或照片已变化，未保存标注', icon: 'none' });
       return;
     }
     this.setData({ saving: true });
@@ -209,25 +222,38 @@ Page({
           .then((saved) => {
             if (!saved.length) throw new Error('persist failed');
             const annotated = saved[0];
-            const photos = (record.photos || []).slice();
+            // 提交前重读最新记录，防止复活已删/已结束记录或覆盖期间的编辑
+            const latest = store.getRecordById(this._recordId);
+            if (!this._alive || !latest || latest.status !== 'active' ||
+                (latest.photos || []).indexOf(this._photoPath) < 0) {
+              photosUtil.removePhotoFiles([annotated]);
+              if (this._alive) {
+                this.setData({ saving: false });
+                wx.showToast({ title: '记录或照片已变化，未保存标注', icon: 'none' });
+              }
+              return;
+            }
+            const photos = (latest.photos || []).slice();
             let replaced = null;
             if (photos.length < config.PREMIUM_PHOTO_LIMIT) {
               photos.push(annotated);
             } else {
               const idx = photos.indexOf(this._photoPath);
-              if (idx >= 0) {
-                replaced = photos[idx];
-                photos[idx] = annotated;
-              } else {
-                photos[photos.length - 1] = annotated;
-              }
+              replaced = photos[idx];
+              photos[idx] = annotated;
             }
-            record.photos = photos;
-            store.upsertRecord(record);
-            if (replaced && replaced !== annotated) photosUtil.removePhotoFiles([replaced]);
-            this.setData({ saving: false });
+            latest.photos = photos;
+            try {
+              store.upsertRecord(latest);
+            } catch (e) {
+              photosUtil.removePhotoFiles([annotated]);
+              throw e;
+            }
+            if (replaced && replaced !== annotated) {
+              photosUtil.removeUnreferencedPhotoFiles([replaced], store.loadRecords());
+            }
             wx.showToast({ title: '标注已保存', icon: 'success' });
-            setTimeout(() => wx.navigateBack({ fail: () => {} }), 500);
+            this._navTimer = setTimeout(() => wx.navigateBack({ fail: () => {} }), 500);
           })
           .catch(() => {
             this.setData({ saving: false });

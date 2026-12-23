@@ -7,7 +7,7 @@
     bindtouchstart="onTouchStart"
     bindtouchmove="onTouchMove"
     bindtouchend="onTouchEnd"
-    bindtouchcancel="onTouchEnd"
+    bindtouchcancel="onTouchCancel"
   ></canvas>
   <view class="tool-row">
     <button class="btn-ghost tool-btn {{tool === 'pen' ? 'tool-active' : ''}}" data-tool="pen" bindtap="setTool">画笔</button>
@@ -19,5 +19,5 @@
     <button class="btn-ghost tool-btn" bindtap="clearStrokes" disabled="{{!strokeCount}}">清除标注</button>
   </view>
   <button class="btn-primary save-btn" bindtap="save" loading="{{saving}}">保存标注图</button>
-  <button class="btn-ghost cancel-btn" bindtap="cancel">取消</button>
+  <button class="btn-ghost cancel-btn" bindtap="cancel" disabled="{{saving}}">取消</button>
 </view>

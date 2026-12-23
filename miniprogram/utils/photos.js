@@ -55,7 +55,15 @@ function removePhotoFiles(paths) {
   });
 }
 
+/** 只删除未被任何记录引用的照片文件，避免共享路径被误删。records 为删除后剩余记录。 */
+function removeUnreferencedPhotoFiles(paths, records) {
+  const used = {};
+  (records || []).forEach((r) => (r.photos || []).forEach((p) => { used[p] = true; }));
+  removePhotoFiles((paths || []).filter((p) => p && !used[p]));
+}
+
 module.exports = {
   persistPhotos,
-  removePhotoFiles
+  removePhotoFiles,
+  removeUnreferencedPhotoFiles
 };

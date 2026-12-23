@@ -4,7 +4,7 @@ const { distanceMeters } = require('./geo');
 const AUTO_RECOGNIZE_RADIUS = 300; // 米
 
 function clip(v, n) {
-  return String(v == null ? '' : v).slice(0, n);
+  return Array.from(String(v == null ? '' : v)).slice(0, n).join('');
 }
 
 /** 把停车记录编码成分享 path 参数（不带本地照片）。 */
@@ -18,10 +18,12 @@ function buildShareQuery(r) {
     v: clip([r.vehicleName, r.vehiclePlateTail ? '尾号' + r.vehiclePlateTail : '', r.vehicleColor].filter(Boolean).join(' '), 40),
     c: r.createdAt || ''
   };
-  if (typeof r.latitude === 'number' && typeof r.longitude === 'number') {
-    q.la = r.latitude.toFixed(6);
-    q.lo = r.longitude.toFixed(6);
-    q.ad = clip(r.address, 60);
+  q.ad = clip(r.address, 60);
+  const la = Number(r.latitude); const lo = Number(r.longitude);
+  if (r.latitude != null && r.longitude != null && isFinite(la) && isFinite(lo) &&
+      Math.abs(la) <= 90 && Math.abs(lo) <= 180) {
+    q.la = la.toFixed(6);
+    q.lo = lo.toFixed(6);
   }
   return Object.keys(q)
     .filter((k) => q[k] !== '' && q[k] != null)
@@ -31,16 +33,16 @@ function buildShareQuery(r) {
 
 function parseShareQuery(options) {
   const o = options || {};
-  const dec = (v) => {
-    try { return decodeURIComponent(v || ''); } catch (e) { return v || ''; }
-  };
+  // onLoad options 已被框架解码一次，不再二次解码，避免篡改字面量 %XX
+  const dec = (v) => String(v == null ? '' : v);
   const la = Number(o.la);
   const lo = Number(o.lo);
-  const hasLocation = isFinite(la) && isFinite(lo) && o.la !== undefined && o.lo !== undefined;
+  const hasLocation = o.la !== undefined && o.lo !== undefined && o.la !== '' && o.lo !== '' &&
+    isFinite(la) && isFinite(lo) && Math.abs(la) <= 90 && Math.abs(lo) <= 180;
   const parts = [];
   if (dec(o.f)) parts.push(dec(o.f));
   if (dec(o.a)) parts.push(dec(o.a));
-  if (dec(o.s)) parts.push(dec(o.s) + '号车位');
+  if (dec(o.s)) parts.push(/号车位$/.test(dec(o.s)) ? dec(o.s) : dec(o.s) + '号车位');
   return {
     parkingName: dec(o.n),
     floor: dec(o.f),
@@ -49,7 +51,7 @@ function parseShareQuery(options) {
     note: dec(o.t),
     vehicleText: dec(o.v),
     address: dec(o.ad),
-    createdAt: Number(o.c) || null,
+    createdAt: isFinite(Number(o.c)) && Number(o.c) > 946684800000 && Number(o.c) <= Date.now() + 86400000 ? Number(o.c) : null,
     latitude: hasLocation ? la : null,
     longitude: hasLocation ? lo : null,
     hasLocation,
@@ -59,10 +61,14 @@ function parseShareQuery(options) {
 
 /** 在阈值内找最近的常用停车场，返回 {favorite, distance} 或 null。 */
 function findNearbyFavorite(latitude, longitude, favorites, radius) {
-  const limit = radius || AUTO_RECOGNIZE_RADIUS;
+  const limit = radius == null ? AUTO_RECOGNIZE_RADIUS : radius;
+  if (latitude == null || longitude == null || !isFinite(Number(latitude)) || !isFinite(Number(longitude)) ||
+      Math.abs(Number(latitude)) > 90 || Math.abs(Number(longitude)) > 180) return null;
   let best = null;
   (favorites || []).forEach((fav) => {
-    if (typeof fav.latitude !== 'number' || typeof fav.longitude !== 'number') return;
+    if (fav.latitude == null || fav.longitude == null || !isFinite(Number(fav.latitude)) ||
+        !isFinite(Number(fav.longitude)) || Math.abs(Number(fav.latitude)) > 90 ||
+        Math.abs(Number(fav.longitude)) > 180) return;
     const d = distanceMeters(latitude, longitude, fav.latitude, fav.longitude);
     if (d == null || d > limit) return;
     if (!best || d < best.distance) best = { favorite: fav, distance: d };
@@ -76,7 +82,10 @@ function filterHistory(records, keyword) {
   if (!kw) return (records || []).slice();
   const terms = kw.split(/\s+/).filter(Boolean);
   return (records || []).filter((r) => {
-    const hay = [r.parkingName, r.locationName, r.floor, r.area, r.spot, r.note, r.address, r.vehicleName, r.vehiclePlateTail]
+    const hay = [r.parkingName, r.locationName, r.floor, r.area, r.spot,
+      r.spot ? r.spot + '号车位' : '', r.spotText, r.note, r.address,
+      r.vehicleName, r.vehiclePlateTail,
+      r.vehiclePlateTail ? '尾号' + r.vehiclePlateTail : '', r.vehicleColor, r.createdText]
       .filter(Boolean).join(' ').toLowerCase();
     return terms.every((t) => hay.indexOf(t) >= 0);
   });
@@ -98,31 +107,94 @@ function buildBackup(data) {
   };
 }
 
-/** 校验备份 JSON 文本，返回 {ok, error, data}。 */
+/** 校验备份 JSON 文本，返回 {ok, error, data, dropped}。白名单归一化，坏数据不覆盖。 */
 function parseBackup(text) {
+  const raw = String(text || '').trim();
+  if (raw.length > 2000000) return { ok: false, error: '备份内容过大，请确认粘贴的是 ZParking 备份' };
   let obj;
   try {
-    obj = JSON.parse(String(text || '').trim());
+    obj = JSON.parse(raw);
   } catch (e) {
     return { ok: false, error: '内容不是有效的备份数据，请粘贴完整的备份文本' };
   }
-  if (!obj || typeof obj !== 'object' || obj.app !== BACKUP_APP) {
+  if (!obj || typeof obj !== 'object' || Array.isArray(obj) || obj.app !== BACKUP_APP) {
     return { ok: false, error: '这不是 ZParking 的备份数据' };
+  }
+  if (Number(obj.backupVersion) !== BACKUP_VERSION) {
+    return { ok: false, error: '备份版本不兼容，请用当前版本重新导出' };
   }
   if (!Array.isArray(obj.records) || !Array.isArray(obj.vehicles) || !Array.isArray(obj.favorites)) {
     return { ok: false, error: '备份数据不完整（缺少记录/车辆/常用停车场）' };
   }
-  const records = obj.records.filter((r) => r && typeof r === 'object' && r.id && r.createdAt)
-    .map((r) => Object.assign({}, r, { photos: [] }));
-  return {
-    ok: true,
-    data: {
-      records,
-      vehicles: obj.vehicles.filter((v) => v && v.id),
-      favorites: obj.favorites.filter((f) => f && f.id),
-      feeSettings: obj.feeSettings && typeof obj.feeSettings === 'object' ? obj.feeSettings : {}
-    }
+  const str = (v, n) => (typeof v === 'string' ? v.slice(0, n || 200) : '');
+  const numOrNull = (v) => (v != null && v !== '' && isFinite(Number(v)) && Number(v) >= 0 ? Number(v) : null);
+  let dropped = 0;
+  const seenR = {};
+  const records = [];
+  obj.records.forEach((r) => {
+    if (!r || typeof r !== 'object' || Array.isArray(r) || !r.id ||
+        !isFinite(Number(r.createdAt)) || Number(r.createdAt) <= 0 || seenR[String(r.id)]) { dropped += 1; return; }
+    seenR[String(r.id)] = true;
+    const createdAt = Number(r.createdAt);
+    const status = r.status === 'ended' ? 'ended' : 'active';
+    const lat = Number(r.latitude); const lng = Number(r.longitude);
+    const hasLoc = r.latitude != null && r.longitude != null && isFinite(lat) && isFinite(lng) &&
+      Math.abs(lat) <= 90 && Math.abs(lng) <= 180;
+    records.push({
+      id: String(r.id), status, createdAt,
+      endedAt: status === 'ended'
+        ? (isFinite(Number(r.endedAt)) && Number(r.endedAt) >= createdAt ? Number(r.endedAt) : createdAt)
+        : null,
+      latitude: hasLoc ? lat : null, longitude: hasLoc ? lng : null,
+      locationName: str(r.locationName, 60), address: str(r.address, 120),
+      accuracy: numOrNull(r.accuracy),
+      parkingName: str(r.parkingName, 60), floor: str(r.floor, 20), area: str(r.area, 20),
+      spot: str(r.spot, 20), note: str(r.note, 200), photos: [],
+      vehicleId: str(r.vehicleId, 60), vehicleName: str(r.vehicleName, 40),
+      vehiclePlateTail: str(r.vehiclePlateTail, 12), vehicleColor: str(r.vehicleColor, 20),
+      feeSnapshot: numOrNull(r.feeSnapshot),
+      durationMinutesSnapshot: numOrNull(r.durationMinutesSnapshot),
+      feeRuleSnapshot: r.feeRuleSnapshot && typeof r.feeRuleSnapshot === 'object' && !Array.isArray(r.feeRuleSnapshot)
+        ? { freeMinutes: numOrNull(r.feeRuleSnapshot.freeMinutes),
+            hourlyFee: numOrNull(r.feeRuleSnapshot.hourlyFee),
+            capFee: numOrNull(r.feeRuleSnapshot.capFee),
+            favoriteId: str(r.feeRuleSnapshot.favoriteId, 60),
+            favoriteName: str(r.feeRuleSnapshot.favoriteName, 60) }
+        : null
+    });
+  });
+  const dedupe = (list, mapFn) => {
+    const seen = {}; const out = [];
+    (list || []).forEach((v) => {
+      const m = v && typeof v === 'object' && !Array.isArray(v) && v.id ? mapFn(v) : null;
+      if (!m || seen[m.id]) { dropped += 1; return; }
+      seen[m.id] = true; out.push(m);
+    });
+    return out;
   };
+  const vehicles = dedupe(obj.vehicles, (v) => ({
+    id: String(v.id), name: str(v.name, 40), plateTail: str(v.plateTail, 12), color: str(v.color, 20)
+  }));
+  const favorites = dedupe(obj.favorites, (f) => {
+    const lat = Number(f.latitude); const lng = Number(f.longitude);
+    const hasLoc = f.latitude != null && f.longitude != null && isFinite(lat) && isFinite(lng) &&
+      Math.abs(lat) <= 90 && Math.abs(lng) <= 180;
+    const rule = f.feeRule && typeof f.feeRule === 'object' && !Array.isArray(f.feeRule) ? f.feeRule : {};
+    return {
+      id: String(f.id), name: str(f.name, 60), floor: str(f.floor, 20), area: str(f.area, 20),
+      note: str(f.note, 200), latitude: hasLoc ? lat : null, longitude: hasLoc ? lng : null,
+      address: str(f.address, 120),
+      feeRule: { freeMinutes: numOrNull(rule.freeMinutes), hourlyFee: numOrNull(rule.hourlyFee), capFee: numOrNull(rule.capFee) }
+    };
+  });
+  const fsIn = obj.feeSettings && typeof obj.feeSettings === 'object' && !Array.isArray(obj.feeSettings) ? obj.feeSettings : {};
+  const feeSettings = {};
+  ['freeMinutes', 'hourlyFee', 'capFee'].forEach((k) => {
+    const n = numOrNull(fsIn[k]);
+    if (n !== null) feeSettings[k] = k === 'freeMinutes' ? Math.floor(n) : Math.round(n * 100) / 100;
+  });
+  return { ok: true, dropped, exportedAt: typeof obj.exportedAt === 'string' ? obj.exportedAt : '',
+    data: { records, vehicles, favorites, feeSettings } };
 }
 
 module.exports = {

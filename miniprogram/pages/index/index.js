@@ -2,7 +2,8 @@ const config = require('../../config/index');
 const store = require('../../utils/store');
 const ad = require('../../utils/ad');
 const photosUtil = require('../../utils/photos');
-const { ensurePrivacyAuthorize } = require('../../utils/privacy');
+const { ensurePrivacyAuthorize, classifyError } = require('../../utils/privacy');
+const geo = require('../../utils/geo');
 const { formatDateTime, formatDuration, calcFee, formatMoney, freeTimeStatus } = require('../../utils/time');
 const { buildShareQuery, findNearbyFavorite } = require('../../utils/features');
 
@@ -15,7 +16,7 @@ function spotTextOf(r) {
 }
 
 function decorate(r, premium, feeSettings) {
-  const hasLocation = typeof r.latitude === 'number' && typeof r.longitude === 'number';
+  const hasLocation = geo.isValidLocation(r.latitude, r.longitude);
   // 绑定常用停车场费率的记录按保存时锁定的快照算，未绑定用全局规则
   const effective = store.resolveFeeSettings(r, feeSettings);
   const fee = calcFee(r.createdAt, Date.now(), effective);
@@ -51,6 +52,8 @@ Page({
     formPhotos: [],
     photoLimit: config.FREE_PHOTO_LIMIT,
     locating: false,
+    choosing: false,
+    addingPhotos: false,
     saving: false,
     vehicles: [],
     favorites: [],
@@ -65,6 +68,9 @@ Page({
   },
 
   _timer: null,
+  _formSession: 0,
+  _navBusy: false,
+  _modalBusy: false,
   _formOriginalPhotos: [],
   _formAddedPhotos: [],
 
@@ -115,7 +121,8 @@ Page({
       selected,
       photoLimit: premium ? config.PREMIUM_PHOTO_LIMIT : config.FREE_PHOTO_LIMIT,
       vehicles: store.getVehicles(),
-      favorites: store.getFavorites()
+      favorites: store.getFavorites(),
+      showGpsWarning: this.data.formVisible ? this.data.showGpsWarning : !!(selected && selected.accuracy > 50)
     });
   },
 
@@ -153,6 +160,7 @@ Page({
   },
 
   startCreate() {
+    this._formSession += 1;
     if (!this.data.premium && this.data.activeRecords.length >= 1) {
       this.promptUnlock();
       return;
@@ -177,6 +185,7 @@ Page({
   startEdit() {
     const r = this.data.selected;
     if (!r) return;
+    this._formSession += 1;
     this._formOriginalPhotos = (r.photos || []).slice();
     this._formAddedPhotos = [];
     this.setData({
@@ -230,7 +239,7 @@ Page({
     });
     // 楼层和区域都已带出时隐藏快捷按钮，减少占位；缺一项则保留方便补选
     const patch = { form, formFavoriteId: fav.id, showQuickChips: !(form.floor && form.area), showGpsWarning: false };
-    if (typeof fav.latitude === 'number' && typeof fav.longitude === 'number') {
+    if (!this.data.formLocation && geo.isValidLocation(fav.latitude, fav.longitude)) {
       patch.formLocation = {
         latitude: fav.latitude, longitude: fav.longitude,
         locationName: fav.name || '', address: fav.address || '', accuracy: null
@@ -265,8 +274,12 @@ Page({
 
   goFindCar() {
     const r = this.data.selected;
-    if (!r) return;
-    wx.navigateTo({ url: '/pages/findcar/findcar?id=' + encodeURIComponent(r.id) });
+    if (!r || this._navBusy) return;
+    this._navBusy = true;
+    wx.navigateTo({
+      url: '/pages/findcar/findcar?id=' + encodeURIComponent(r.id),
+      complete: () => { setTimeout(() => { this._navBusy = false; }, 600); }
+    });
   },
 
   goAnnotate() {
@@ -276,9 +289,14 @@ Page({
       wx.showToast({ title: '先添加现场照片再标注', icon: 'none' });
       return;
     }
-    const open = (photo) => wx.navigateTo({
-      url: '/pages/annotate/annotate?recordId=' + encodeURIComponent(r.id) + '&photo=' + encodeURIComponent(photo)
-    });
+    const open = (photo) => {
+      if (this._navBusy) return;
+      this._navBusy = true;
+      wx.navigateTo({
+        url: '/pages/annotate/annotate?recordId=' + encodeURIComponent(r.id) + '&photo=' + encodeURIComponent(photo),
+        complete: () => { setTimeout(() => { this._navBusy = false; }, 600); }
+      });
+    };
     if (photos.length === 1) { open(photos[0]); return; }
     wx.showActionSheet({
       itemList: photos.map((_, i) => '标注第 ' + (i + 1) + ' 张照片'),
@@ -287,6 +305,7 @@ Page({
   },
 
   cancelForm() {
+    this._formSession += 1;
     // 取消时删除本次新加的照片文件，原有照片保留
     photosUtil.removePhotoFiles(this._formAddedPhotos);
     this._formAddedPhotos = [];
@@ -315,6 +334,7 @@ Page({
 
   // 定位成功后自动识别附近的常用停车场，只补空字段，不覆盖手填内容
   autoRecognizeFavorite(latitude, longitude) {
+    if (this.data.formFavoriteId) return; // 用户已手动选择，不覆盖
     const hit = findNearbyFavorite(latitude, longitude, store.getFavorites());
     if (!hit) return;
     const fav = hit.favorite;
@@ -349,7 +369,8 @@ Page({
             } else {
               wx.showToast({ title: '未开启定位，可手动填写', icon: 'none' });
             }
-          }
+          },
+          fail: () => wx.showToast({ title: '打开设置失败，可手动填写', icon: 'none' })
         });
       }
     });
@@ -357,12 +378,15 @@ Page({
 
   getCurrentLocation() {
     if (this.data.locating) return;
+    const session = this._formSession;
+    this.setData({ locating: true });
     ensurePrivacyAuthorize()
       .then(() => {
-        this.setData({ locating: true });
-        this._tryGetLocation(true);
+        if (session !== this._formSession) { this.setData({ locating: false }); return; }
+        this._tryGetLocation(true, session);
       })
       .catch((err) => {
+        this.setData({ locating: false });
         console.error('隐私授权失败：', (err && err.errMsg) || '');
         wx.showModal({
           title: '需要同意隐私指引',
@@ -375,7 +399,7 @@ Page({
 
   // 先高精度定位；失败后自动重试一次普通定位（地下/室内高精度易超时）。
   // 授权类错误不重试，直接走授权引导；两次都失败时弹窗给中文提示，errMsg 只记 console。
-  _tryGetLocation(highAccuracy) {
+  _tryGetLocation(highAccuracy, session) {
     const options = { type: 'gcj02' };
     if (highAccuracy) {
       options.isHighAccuracy = true;
@@ -383,6 +407,7 @@ Page({
     }
     wx.getLocation(Object.assign(options, {
       success: (res) => {
+        if (session !== this._formSession || !this.data.formVisible) { this.setData({ locating: false }); return; }
         this.setData({
           locating: false,
           showGpsWarning: !!(res.accuracy && res.accuracy > 50),
@@ -399,15 +424,20 @@ Page({
       },
       fail: (err) => {
         const msg = (err && err.errMsg) || '';
-        const isAuthError = msg.indexOf('auth') >= 0 || msg.indexOf('authorize') >= 0 || msg.indexOf('permission') >= 0;
-        if (isAuthError) {
+        const kind = classifyError(err);
+        if (kind === 'privacy') {
+          this.setData({ locating: false });
+          wx.showModal({ title: '隐私指引未生效', content: '定位暂时不可用，可先手动填写楼层、区域和车位号并拍照记录。', showCancel: false, confirmText: '知道了' });
+          return;
+        }
+        if (kind === 'auth') {
           this.setData({ locating: false });
           this.guideLocationAuth();
           return;
         }
         if (highAccuracy) {
           console.warn('高精度定位失败，自动重试普通定位：', msg);
-          this._tryGetLocation(false);
+          this._tryGetLocation(false, session);
           return;
         }
         this.setData({ locating: false, showGpsWarning: true });
@@ -423,6 +453,9 @@ Page({
   },
 
   chooseOnMap() {
+    if (this.data.choosing) return;
+    const session = this._formSession;
+    this.setData({ choosing: true });
     ensurePrivacyAuthorize()
       .then(() => {
         const loc = this.data.formLocation;
@@ -433,6 +466,8 @@ Page({
         }
         wx.chooseLocation(Object.assign(options, {
           success: (res) => {
+            this.setData({ choosing: false });
+            if (session !== this._formSession || !this.data.formVisible) return;
             this.setData({
               showGpsWarning: false,
               formLocation: {
@@ -446,9 +481,12 @@ Page({
             this.autoRecognizeFavorite(res.latitude, res.longitude);
           },
           fail: (err) => {
-            const msg = (err && err.errMsg) || '';
-            if (msg.indexOf('cancel') >= 0) return;
-            if (msg.indexOf('auth') >= 0 || msg.indexOf('authorize') >= 0 || msg.indexOf('permission') >= 0) {
+            this.setData({ choosing: false });
+            const kind = classifyError(err);
+            if (kind === 'cancel') return;
+            if (kind === 'privacy') {
+              wx.showToast({ title: '隐私指引未生效，可手动填写', icon: 'none' });
+            } else if (kind === 'auth') {
               this.guideLocationAuth();
             } else {
               wx.showToast({ title: '选点失败，可手动填写', icon: 'none' });
@@ -457,15 +495,17 @@ Page({
         }));
       })
       .catch(() => {
+        this.setData({ choosing: false });
         wx.showToast({ title: '需要同意隐私指引后才能选点', icon: 'none' });
       });
   },
 
   clearFormLocation() {
-    this.setData({ formLocation: null, showGpsWarning: false });
+    this.setData({ formLocation: null, showGpsWarning: false, formFavoriteId: '', recognizedTip: '', showQuickChips: true });
   },
 
   addPhotos() {
+    if (this.data.addingPhotos) return;
     const limit = this.data.photoLimit;
     const current = this.data.formPhotos.length;
     if (current >= limit) {
@@ -480,6 +520,8 @@ Page({
       }
       return;
     }
+    const session = this._formSession;
+    this.setData({ addingPhotos: true });
     ensurePrivacyAuthorize()
       .then(() => {
         wx.chooseMedia({
@@ -489,32 +531,46 @@ Page({
           sizeType: ['compressed'],
           success: (res) => {
             const tempPaths = (res.tempFiles || []).map((f) => f.tempFilePath);
-            if (!tempPaths.length) return;
+            if (!tempPaths.length) { this.setData({ addingPhotos: false }); return; }
             wx.showLoading({ title: '保存照片中' });
             photosUtil
               .persistPhotos(tempPaths)
               .then((savedPaths) => {
                 wx.hideLoading();
-                if (!savedPaths.length) {
-                  wx.showToast({ title: '照片保存失败，请重试', icon: 'none' });
+                this.setData({ addingPhotos: false });
+                if (session !== this._formSession || !this.data.formVisible) {
+                  photosUtil.removePhotoFiles(savedPaths);
                   return;
                 }
-                this._formAddedPhotos = this._formAddedPhotos.concat(savedPaths);
-                this.setData({ formPhotos: this.data.formPhotos.concat(savedPaths) });
+                const room = Math.max(0, limit - this.data.formPhotos.length);
+                const accepted = savedPaths.slice(0, room);
+                const excess = savedPaths.slice(room);
+                if (excess.length) photosUtil.removePhotoFiles(excess);
+                if (!accepted.length) {
+                  wx.showToast({ title: savedPaths.length ? '照片已达上限' : '照片保存失败，请重试', icon: 'none' });
+                  return;
+                }
+                if (accepted.length < tempPaths.length) {
+                  wx.showToast({ title: '部分照片保存失败，已保存 ' + accepted.length + ' 张', icon: 'none' });
+                }
+                this._formAddedPhotos = this._formAddedPhotos.concat(accepted);
+                this.setData({ formPhotos: this.data.formPhotos.concat(accepted) });
               })
               .catch(() => {
                 wx.hideLoading();
+                this.setData({ addingPhotos: false });
                 wx.showToast({ title: '照片保存失败，请重试', icon: 'none' });
               });
           },
           fail: (err) => {
-            const msg = (err && err.errMsg) || '';
-            if (msg.indexOf('cancel') >= 0) return;
+            this.setData({ addingPhotos: false });
+            if (classifyError(err) === 'cancel') return;
             wx.showToast({ title: '未能打开相机/相册', icon: 'none' });
           }
         });
       })
       .catch(() => {
+        this.setData({ addingPhotos: false });
         wx.showToast({ title: '需要同意隐私指引后才能拍照/选图', icon: 'none' });
       });
   },
@@ -524,8 +580,8 @@ Page({
     const photos = this.data.formPhotos.slice();
     const removed = photos.splice(index, 1)[0];
     // 本次新加的照片被移除时立即删文件；原有照片等保存成功后再删，取消编辑可恢复
-    if (this._formAddedPhotos.indexOf(removed) >= 0) {
-      photosUtil.removePhotoFiles([removed]);
+    if (this._formAddedPhotos.indexOf(removed) >= 0 && photos.indexOf(removed) < 0) {
+      photosUtil.removeUnreferencedPhotoFiles([removed], store.loadRecords());
       this._formAddedPhotos = this._formAddedPhotos.filter((p) => p !== removed);
     }
     this.setData({ formPhotos: photos });
@@ -563,8 +619,14 @@ Page({
     const existing = editingId
       ? store.loadRecords().find((r) => r.id === editingId)
       : null;
+    if (editingId && (!existing || existing.status !== 'active')) {
+      wx.showToast({ title: '这条记录已结束或不存在，请刷新后重试', icon: 'none' });
+      this._formSession += 1;
+      this.setData({ formVisible: false, editingId: '' }, () => this.refresh());
+      return;
+    }
 
-    const record = {
+    const record = Object.assign({}, existing || {}, {
       id: existing ? existing.id : store.uid(),
       status: 'active',
       createdAt: existing ? existing.createdAt : Date.now(),
@@ -579,13 +641,13 @@ Page({
       area: form.area.trim(),
       spot: form.spot.trim(),
       note: form.note.trim(),
-      photos: this.data.formPhotos.slice(),
+      photos: this.data.formPhotos.slice(0, this.data.photoLimit),
       vehicleId: this.data.formVehicleId || '',
       feeRuleSnapshot: null,
       vehicleName: '',
       vehiclePlateTail: '',
       vehicleColor: ''
-    };
+    });
     // 绑定停车费规则：选中/自动识别的常用停车场优先，手动填写同名也匹配；
     // 保存时锁定费率快照，之后改规则不影响这条记录。无绑定则走设置页全局规则。
     const favorites = store.getFavorites();
@@ -596,11 +658,13 @@ Page({
       if (picked && store.findFavoriteByName([picked], candidateNames)) boundFavorite = picked;
     }
     if (!boundFavorite) boundFavorite = store.findFavoriteByName(favorites, candidateNames);
-    record.feeRuleSnapshot = store.bindFeeRuleSnapshot(boundFavorite, store.getFeeSettings());
-    if (!record.feeRuleSnapshot && existing && existing.feeRuleSnapshot &&
-        (existing.parkingName || '') === record.parkingName) {
-      // 编辑时常用停车场已被删除：名称没变则保留原费率快照
+    if (existing && existing.feeRuleSnapshot &&
+        ((boundFavorite && boundFavorite.id === existing.feeRuleSnapshot.favoriteId) ||
+         (!boundFavorite && (existing.parkingName || '') === record.parkingName))) {
+      // 编辑时绑定未变：保留保存时锁定的费率快照，不追溯改价
       record.feeRuleSnapshot = existing.feeRuleSnapshot;
+    } else {
+      record.feeRuleSnapshot = store.bindFeeRuleSnapshot(boundFavorite, store.getFeeSettings());
     }
 
     const vehicle = this.data.vehicles.find((v) => v.id === record.vehicleId);
@@ -616,12 +680,18 @@ Page({
     }
 
     this.setData({ saving: true });
-    store.upsertRecord(record);
+    try {
+      store.upsertRecord(record);
+    } catch (e) {
+      this.setData({ saving: false });
+      wx.showToast({ title: '保存失败，本地空间可能不足', icon: 'none' });
+      return;
+    }
     // 保存成功后，删除编辑时被移除的原有照片文件
     const removedOriginals = this._formOriginalPhotos.filter(
       (p) => record.photos.indexOf(p) < 0
     );
-    photosUtil.removePhotoFiles(removedOriginals);
+    photosUtil.removeUnreferencedPhotoFiles(removedOriginals, store.loadRecords());
     this._formOriginalPhotos = [];
     this._formAddedPhotos = [];
     this.setData(
@@ -650,13 +720,15 @@ Page({
 
   endParking() {
     const r = this.data.selected;
-    if (!r) return;
+    if (!r || this._modalBusy) return;
+    this._modalBusy = true;
     wx.showModal({
       title: '结束停车',
       content: '确认已经找到车并结束这次停车？记录会移入历史记录。',
       confirmText: '结束停车',
       cancelText: '再想想',
       success: (res) => {
+        this._modalBusy = false;
         if (!res.confirm) return;
         const ended = store.endRecord(r.id);
         if (!ended) {
@@ -671,7 +743,8 @@ Page({
   },
   deleteRecord() {
     const r = this.data.selected;
-    if (!r) return;
+    if (!r || this._modalBusy) return;
+    this._modalBusy = true;
     wx.showModal({
       title: '删除记录',
       content: '删除后这条停车记录和照片将无法恢复，确定删除吗？',
@@ -679,9 +752,10 @@ Page({
       confirmColor: '#d64545',
       cancelText: '取消',
       success: (res) => {
+        this._modalBusy = false;
         if (!res.confirm) return;
-        photosUtil.removePhotoFiles(r.photos || []);
         store.deleteRecord(r.id);
+        photosUtil.removeUnreferencedPhotoFiles(r.photos || [], store.loadRecords());
         this.setData({ selectedId: '' }, () => this.refresh());
         wx.showToast({ title: '已删除', icon: 'success' });
       }

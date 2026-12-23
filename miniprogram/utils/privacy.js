@@ -15,4 +15,13 @@ function ensurePrivacyAuthorize() {
   });
 }
 
-module.exports = { ensurePrivacyAuthorize };
+/** 错误分类：privacy=隐私指引未声明/未生效，auth=用户拒绝权限，cancel=用户取消，other=其他 */
+function classifyError(err) {
+  const msg = String((err && err.errMsg) || err || '').toLowerCase();
+  if (msg.indexOf('cancel') >= 0) return 'cancel';
+  if (msg.indexOf('privacy') >= 0 || msg.indexOf('not declared') >= 0 || msg.indexOf('scope is not') >= 0) return 'privacy';
+  if (msg.indexOf('auth') >= 0 || msg.indexOf('authorize') >= 0 || msg.indexOf('permission') >= 0 || msg.indexOf('denied') >= 0) return 'auth';
+  return 'other';
+}
+
+module.exports = { ensurePrivacyAuthorize, classifyError };

@@ -16,7 +16,7 @@
   </view>
 
   <!-- 历史列表 -->
-  <block wx:else>
+  <block wx:if="{{records.length}}">
     <view class="card" wx:for="{{records}}" wx:key="id">
       <view class="history-head">
         <view class="history-title">{{item.title}}</view>

@@ -6,14 +6,14 @@ const { formatDateTime, formatDuration, calcFee, formatMoney } = require('../../
 const { filterHistory } = require('../../utils/features');
 
 function decorate(r, feeSettings) {
-  const hasLocation = typeof r.latitude === 'number' && typeof r.longitude === 'number';
+  const hasLocation = r.latitude != null && r.longitude != null && isFinite(Number(r.latitude)) && isFinite(Number(r.longitude)) && Math.abs(Number(r.latitude)) <= 90 && Math.abs(Number(r.longitude)) <= 180;
   const parts = [];
   if (r.floor) parts.push(r.floor);
   if (r.area) parts.push(r.area);
   if (r.spot) parts.push(r.spot + '号车位');
-  const hasFeeSnapshot = r.feeSnapshot !== null && r.feeSnapshot !== undefined && r.feeSnapshot !== '' && isFinite(Number(r.feeSnapshot));
+  const hasFeeSnapshot = r.feeSnapshot !== null && r.feeSnapshot !== undefined && r.feeSnapshot !== '' && isFinite(Number(r.feeSnapshot)) && Number(r.feeSnapshot) >= 0;
   const fee = hasFeeSnapshot ? { fee: Number(r.feeSnapshot) } : calcFee(r.createdAt, r.endedAt || Date.now(), store.resolveFeeSettings(r, feeSettings));
-  const hasDurationSnapshot = r.durationMinutesSnapshot !== null && r.durationMinutesSnapshot !== undefined && r.durationMinutesSnapshot !== '' && isFinite(Number(r.durationMinutesSnapshot));
+  const hasDurationSnapshot = r.durationMinutesSnapshot !== null && r.durationMinutesSnapshot !== undefined && r.durationMinutesSnapshot !== '' && isFinite(Number(r.durationMinutesSnapshot)) && Number(r.durationMinutesSnapshot) >= 0;
   return Object.assign({}, r, {
     title: r.parkingName || r.locationName || '停车记录',
     spotText: parts.join(' · '),
@@ -45,11 +45,13 @@ Page({
     const allRecords = premium
       ? store.getHistoryRecords().map((r) => decorate(r, feeSettings))
       : [];
+    const keyword = allRecords.length ? this.data.keyword : '';
     this.setData({
       premium,
       showPremiumFeatures,
       allRecords,
-      records: filterHistory(allRecords, this.data.keyword)
+      keyword,
+      records: filterHistory(allRecords, keyword)
     });
   },
 
@@ -74,7 +76,9 @@ Page({
   },
 
   goStats() {
-    wx.navigateTo({ url: '/pages/stats/stats' });
+    if (this._navBusy) return;
+    this._navBusy = true;
+    wx.navigateTo({ url: '/pages/stats/stats', complete: () => { setTimeout(() => { this._navBusy = false; }, 600); } });
   },
 
   unlock() {
@@ -120,8 +124,8 @@ Page({
       cancelText: '取消',
       success: (res) => {
         if (!res.confirm) return;
-        photosUtil.removePhotoFiles(r.photos || []);
         store.deleteRecord(r.id);
+        photosUtil.removeUnreferencedPhotoFiles(r.photos || [], store.loadRecords());
         this.refresh();
         wx.showToast({ title: '已删除', icon: 'success' });
       }
@@ -138,10 +142,10 @@ Page({
       cancelText: '取消',
       success: (res) => {
         if (!res.confirm) return;
-        this.data.allRecords.forEach((r) => {
-          photosUtil.removePhotoFiles(r.photos || []);
-          store.deleteRecord(r.id);
-        });
+        const historyPhotos = [];
+        this.data.allRecords.forEach((r) => (r.photos || []).forEach((p) => historyPhotos.push(p)));
+        store.saveRecords(store.loadRecords().filter((r) => r.status !== 'ended'));
+        photosUtil.removeUnreferencedPhotoFiles(historyPhotos, store.loadRecords());
         this.refresh();
         wx.showToast({ title: '已清空', icon: 'success' });
       }

@@ -58,12 +58,12 @@ function formatMoney(n) {
 function freeTimeStatus(startTs, nowTs, freeMinutes) {
   const free = Math.max(0, Math.floor(Number(freeMinutes) || 0));
   if (!free || !startTs) return { enabled: false, state: 'none', remainMinutes: 0, overMinutes: 0, text: '' };
-  const elapsed = Math.max(0, Math.floor(((nowTs || Date.now()) - startTs) / 60000));
-  const remain = free - elapsed;
+  const elapsedMs = Math.max(0, (nowTs || Date.now()) - startTs);
+  const remain = Math.ceil((free * 60000 - elapsedMs) / 60000);
   if (remain > 5) return { enabled: true, state: 'free', remainMinutes: remain, overMinutes: 0, text: '免费时长还剩 ' + remain + ' 分钟' };
   if (remain > 0) return { enabled: true, state: 'ending', remainMinutes: remain, overMinutes: 0, text: '免费时长只剩 ' + remain + ' 分钟，快到期了' };
-  if (remain === 0) return { enabled: true, state: 'ending', remainMinutes: 0, overMinutes: 0, text: '免费时长即将到期' };
-  return { enabled: true, state: 'over', remainMinutes: 0, overMinutes: -remain, text: '已超出免费时长 ' + (-remain) + ' 分钟' };
+  const over = Math.max(1, Math.ceil((elapsedMs - free * 60000) / 60000));
+  return { enabled: true, state: 'over', remainMinutes: 0, overMinutes: over, text: '已超出免费时长 ' + over + ' 分钟' };
 }
 
 module.exports = {

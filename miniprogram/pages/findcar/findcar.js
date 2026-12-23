@@ -1,6 +1,6 @@
 const store = require('../../utils/store');
 const geo = require('../../utils/geo');
-const { ensurePrivacyAuthorize } = require('../../utils/privacy');
+const { ensurePrivacyAuthorize, classifyError } = require('../../utils/privacy');
 const { formatDuration, freeTimeStatus, calcFee, formatMoney } = require('../../utils/time');
 
 Page({
@@ -23,6 +23,9 @@ Page({
   _compassHandler: null,
   _targetBearing: null,
   _recordId: '',
+  _navTimer: null,
+  _modalBusy: false,
+  _lastCompassAt: 0,
 
   onLoad(options) {
     this._recordId = options && options.id ? decodeURIComponent(options.id) : '';
@@ -33,7 +36,8 @@ Page({
   reloadRecord() {
     const record = this._recordId ? store.getRecordById(this._recordId) : store.getActiveRecords()[0];
     if (!record || record.status !== 'active') {
-      this.setData({ record: null });
+      this._targetBearing = null;
+      this.setData({ record: null, hasLocation: false, distanceText: '', directionText: '', hasDirection: false, locationNote: '', locating: false });
       return false;
     }
     this._recordId = record.id;
@@ -43,7 +47,7 @@ Page({
     if (record.spot) parts.push(record.spot + '号车位');
     this.setData({
       record,
-      hasLocation: typeof record.latitude === 'number' && typeof record.longitude === 'number',
+      hasLocation: geo.isValidLocation(record.latitude, record.longitude),
       spotBig: parts.join(' · ') || '未填写楼层/车位号'
     });
     this.refreshTime();
@@ -53,8 +57,10 @@ Page({
   onShow() {
     this.cleanup();
     this.reloadRecord();
-    this._timer = setInterval(() => this.reloadRecord(), 30000);
-    if (this.data.record && typeof this.data.record.latitude === 'number') {
+    this._timer = setInterval(() => {
+      if (this.reloadRecord() && this.data.hasLocation) this.locate();
+    }, 30000);
+    if (this.data.record && this.data.hasLocation) {
       this.locate();
       this.startCompass();
     } else {
@@ -67,6 +73,8 @@ Page({
 
   cleanup() {
     if (this._timer) { clearInterval(this._timer); this._timer = null; }
+    if (this._navTimer) { clearTimeout(this._navTimer); this._navTimer = null; }
+    if (this.data.locating) this.setData({ locating: false });
     if (this._compassHandler && wx.offCompassChange) {
       try { wx.offCompassChange(this._compassHandler); } catch (e) {}
     }
@@ -89,13 +97,19 @@ Page({
 
   locate() {
     const r = this.data.record;
-    if (!r || this.data.locating) return;
+    if (!r || this.data.locating || !this.data.hasLocation) return;
+    this.setData({ locating: true });
     ensurePrivacyAuthorize()
       .then(() => {
-        this.setData({ locating: true });
         wx.getLocation({
           type: 'gcj02',
           success: (res) => {
+            const latest = store.getRecordById(r.id);
+            if (!latest || latest.status !== 'active' || latest.latitude !== r.latitude || latest.longitude !== r.longitude) {
+              this.setData({ locating: false });
+              this.reloadRecord();
+              return;
+            }
             const dist = geo.distanceMeters(res.latitude, res.longitude, r.latitude, r.longitude);
             this._targetBearing = geo.bearingDegrees(res.latitude, res.longitude, r.latitude, r.longitude);
             this.setData({
@@ -108,9 +122,14 @@ Page({
           fail: (err) => {
             const msg = (err && err.errMsg) || '';
             console.error('找车页定位失败：', msg);
+            const kind = classifyError(err);
             this.setData({
               locating: false,
-              locationNote: '暂时获取不到你的位置，请按上方楼层、车位号和照片找车，或点下方按钮打开地图。'
+              locationNote: kind === 'auth'
+                ? '定位权限未开启，请在小程序设置中开启定位，或按上方楼层、车位号和照片找车。'
+                : kind === 'privacy'
+                  ? '隐私指引未生效，暂时无法定位；请按上方楼层、车位号和照片找车。'
+                  : '暂时获取不到你的位置，请按上方楼层、车位号和照片找车，或点下方按钮打开地图。'
             });
           }
         });
@@ -119,6 +138,7 @@ Page({
         const msg = (err && err.errMsg) || '';
         console.error('找车页隐私授权失败：', msg);
         this.setData({
+          locating: false,
           locationNote: '未同意隐私指引，无法定位；请按上方楼层、车位号和照片找车。'
         });
       });
@@ -127,7 +147,10 @@ Page({
   startCompass() {
     if (!wx.onCompassChange || !wx.startCompass || this._compassHandler) return;
     this._compassHandler = (res) => {
-      if (this._targetBearing == null || !res || !isFinite(res.direction)) return;
+      const now = Date.now();
+      if (now - this._lastCompassAt < 100) return;
+      this._lastCompassAt = now;
+      if (this._targetBearing == null || !res || res.direction == null || !isFinite(res.direction)) return;
       const rel = geo.relativeBearing(this._targetBearing, res.direction);
       if (rel == null) return;
       this.setData({ arrowDeg: Math.round(rel), hasDirection: true });
@@ -150,13 +173,15 @@ Page({
 
   endParking() {
     const r = this.data.record;
-    if (!r) return;
+    if (!r || this._modalBusy) return;
+    this._modalBusy = true;
     wx.showModal({
       title: '结束停车',
       content: '确认已经找到车并结束这次停车？记录会移入历史记录。',
       confirmText: '结束停车',
       cancelText: '再想想',
       success: (res) => {
+        this._modalBusy = false;
         if (!res.confirm) return;
         const ended = store.endRecord(r.id);
         if (!ended) {
@@ -167,13 +192,13 @@ Page({
         this.cleanup();
         this.setData({ record: null });
         wx.showToast({ title: '已结束，记录移入历史', icon: 'success' });
-        setTimeout(() => wx.switchTab({ url: '/pages/index/index' }), 600);
+        this._navTimer = setTimeout(() => wx.switchTab({ url: '/pages/index/index' }), 600);
       }
     });
   },
   navigateToCar() {
     const r = this.data.record;
-    if (!r || typeof r.latitude !== 'number') {
+    if (!r || !geo.isValidLocation(r.latitude, r.longitude)) {
       wx.showToast({ title: '这条记录没有定位，请按楼层/车位号找车', icon: 'none' });
       return;
     }
