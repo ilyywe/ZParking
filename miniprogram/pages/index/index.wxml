@@ -1,6 +1,6 @@
 <view class="container">
   <view class="warn-banner">
-    地下停车场 GPS 信号弱，定位可能偏差。最靠谱的是填好楼层、区域、车位号，再拍一张柱子编号或入口标识照片。
+    地下 GPS 弱，定位可能偏差。填好楼层、区域、车位号，再拍张柱号照片最靠谱。
   </view>
 
   <!-- 状态卡 -->
@@ -19,7 +19,6 @@
     <button class="btn-primary big-btn" wx:if="{{!formVisible && (!activeRecords.length || premium || showPremiumFeatures)}}" bindtap="startCreate">
       {{activeRecords.length ? '再记一个停车位置' : '记录停车位置'}}
     </button>
-    <view class="muted premium-until" wx:if="{{showPremiumFeatures && premium}}">{{premiumStatusText}}</view>
   </view>
 
   <!-- 多记录切换 -->
@@ -190,9 +189,11 @@
       <view class="muted field-hint">拍柱子编号、区域标识或入口方向，找车时最有用。照片只存在你的手机本地。</view>
     </view>
 
-    <button class="btn-ghost big-btn" bindtap="saveAsFavorite">收藏为常用停车场</button>
-    <button class="btn-primary big-btn" bindtap="saveRecord" loading="{{saving}}">保存停车位置</button>
-    <button class="btn-ghost cancel-btn" bindtap="cancelForm">取消</button>
+    <button class="btn-primary big-btn save-main-btn" bindtap="saveRecord" loading="{{saving}}">保存停车位置</button>
+    <view class="btn-row form-sub-actions">
+      <button class="btn-ghost small-btn" bindtap="saveAsFavorite">收藏为常用停车场</button>
+      <button class="btn-ghost small-btn" bindtap="cancelForm">取消</button>
+    </view>
   </view>
 
   <button class="btn-ghost share-btn" open-type="share">分享给朋友</button>

@@ -3,7 +3,7 @@ const store = require('../../utils/store');
 const ad = require('../../utils/ad');
 const photosUtil = require('../../utils/photos');
 const { ensurePrivacyAuthorize } = require('../../utils/privacy');
-const { formatDateTime, formatDate, formatDuration, calcFee, formatMoney, freeTimeStatus } = require('../../utils/time');
+const { formatDateTime, formatDuration, calcFee, formatMoney, freeTimeStatus } = require('../../utils/time');
 
 function spotTextOf(r) {
   const parts = [];
@@ -28,7 +28,7 @@ function decorate(r, premium, feeSettings) {
     vehicleText: r.vehicleName ? r.vehicleName + (r.vehiclePlateTail ? ' · 车牌尾号 ' + r.vehiclePlateTail : '') + (r.vehicleColor ? ' · ' + r.vehicleColor : '') : '',
     hasLocation,
     markers: hasLocation
-      ? [{ id: 1, latitude: r.latitude, longitude: r.longitude, title: '我的车', width: 28, height: 36 }]
+      ? [{ id: 1, latitude: r.latitude, longitude: r.longitude, title: '我的爱车', width: 28, height: 36 }]
       : []
   });
 }
@@ -38,7 +38,6 @@ Page({
     premium: false,
     showPremiumFeatures: config.SHOW_PREMIUM_FEATURES,
     allFeaturesOpen: config.FIRST_RELEASE_ALL_FREE,
-    premiumStatusText: '',
     testMode: config.AD_TEST_MODE,
     unlockDays: config.UNLOCK_DAYS,
     activeRecords: [],
@@ -103,9 +102,6 @@ Page({
     this.setData({
       premium,
       showPremiumFeatures,
-      premiumStatusText: config.FIRST_RELEASE_ALL_FREE
-        ? '高级功能已全部开放，可直接使用，无需看视频'
-        : premium ? '高级功能已解锁至 ' + formatDate(store.getUnlockUntil()) : '',
       activeRecords,
       selectedId,
       selected,

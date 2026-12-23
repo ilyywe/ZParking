@@ -1,5 +1,6 @@
 <view class="container">
-  <button class="btn-soft stats-btn" bindtap="goStats">停车统计（按月次数/时长/预估费用）</button>
+  <button class="btn-soft stats-btn" bindtap="goStats">查看停车统计</button>
+  <view class="stats-desc">按月查看次数、时长与预估费用</view>
 
   <!-- 无记录 -->
   <view class="card empty" wx:if="{{!records.length}}">

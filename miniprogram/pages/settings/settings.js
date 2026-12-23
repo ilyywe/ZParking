@@ -2,17 +2,11 @@ const config = require('../../config/index');
 const store = require('../../utils/store');
 const ad = require('../../utils/ad');
 const photosUtil = require('../../utils/photos');
-const { formatDate } = require('../../utils/time');
 
 Page({
   data: {
     premium: false,
     showPremiumFeatures: config.SHOW_PREMIUM_FEATURES,
-    premiumStatusText: '',
-    testMode: config.AD_TEST_MODE,
-    adConfigured: ad.isAdConfigured(),
-    firstRelease: config.FIRST_RELEASE_ALL_FREE,
-    unlockDays: config.UNLOCK_DAYS,
     feeForm: { freeMinutes: '30', hourlyFee: '5', capFee: '50' },
     activeCount: 0,
     historyCount: 0,
@@ -31,10 +25,6 @@ Page({
     this.setData({
       premium,
       showPremiumFeatures,
-      premiumStatusText: config.FIRST_RELEASE_ALL_FREE
-        ? '高级功能已全部开放'
-        : premium ? '已解锁至 ' + formatDate(store.getUnlockUntil()) : '',
-      adConfigured: ad.isAdConfigured(),
       feeForm: {
         freeMinutes: String(fee.freeMinutes),
         hourlyFee: String(fee.hourlyFee),

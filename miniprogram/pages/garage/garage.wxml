@@ -1,6 +1,6 @@
 <view class="container">
   <view class="card">
-    <view class="card-title">我的车辆</view>
+    <view class="card-title">我的爱车</view>
     <view class="muted desc">多辆车分别记录，找车时不会记混。只存手机本地。</view>
     <view class="item" wx:for="{{vehicles}}" wx:key="id">
       <view class="item-main">
@@ -13,7 +13,7 @@
     <view class="muted" wx:if="{{!vehicles.length}}">还没有车辆，在下方添加。</view>
     <view class="field">
       <view class="field-label">车辆名称</view>
-      <input class="field-input" placeholder-class="input-placeholder" placeholder="如：我的车 / 老婆的车" value="{{vehicleForm.name}}" data-field="name" bindinput="onVehicleInput" maxlength="20" />
+      <input class="field-input" placeholder-class="input-placeholder" placeholder="如：我的爱车 / 老婆的车" value="{{vehicleForm.name}}" data-field="name" bindinput="onVehicleInput" maxlength="20" />
     </view>
     <view class="field-row">
       <view class="field">

@@ -102,4 +102,5 @@
   width: 100%;
 }
 
-.stats-btn { width: 100%; margin-bottom: 24rpx; }
+.stats-btn { width: 100%; margin-bottom: 0; white-space: nowrap; }
+.stats-desc { color: #8a93a6; font-size: 24rpx; line-height: 1.4; text-align: center; margin: 12rpx 0 24rpx; }
