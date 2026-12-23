@@ -18,7 +18,6 @@ function decorate(r, feeSettings) {
     title: r.parkingName || r.locationName || '停车记录',
     spotText: parts.join(' · '),
     createdText: formatDateTime(r.createdAt),
-    endedText: formatDateTime(r.endedAt),
     durationText: hasDurationSnapshot ? formatDuration(Number(r.durationMinutesSnapshot) * 60000) : formatDuration((r.endedAt || Date.now()) - r.createdAt),
     feeText: formatMoney(fee.fee),
     vehicleText: r.vehicleName ? r.vehicleName + (r.vehiclePlateTail ? ' · 车牌尾号 ' + r.vehiclePlateTail : '') + (r.vehicleColor ? ' · ' + r.vehicleColor : '') : '',

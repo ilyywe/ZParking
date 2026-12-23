@@ -50,24 +50,43 @@
   word-break: break-word;
 }
 
-.bottom-actions {
+.list-card {
+  padding-top: 8rpx;
+  padding-bottom: 8rpx;
+}
+
+.list-row {
   display: flex;
-  gap: 20rpx;
+  align-items: center;
+  justify-content: space-between;
   width: 100%;
+  min-height: 96rpx;
+  margin: 0;
+  padding: 0;
+  background: transparent;
+  border-radius: 0;
+  border-top: 2rpx solid #eef0f5;
+  color: #1f2733;
+  font-size: 30rpx;
+  line-height: 1.35;
+  text-align: left;
   box-sizing: border-box;
 }
 
-.bottom-action-btn {
-  flex: 1 1 0;
-  min-width: 0;
-  width: auto;
-  min-height: 72rpx;
-  margin: 0;
-  padding: 0 12rpx;
-  font-size: 27rpx;
-  line-height: 1.2;
+.list-row-first {
+  border-top: none;
 }
 
-.backup-actions { margin-bottom: 16rpx; }
-.import-box { margin-bottom: 16rpx; }
+.list-arrow {
+  color: #b6bdca;
+  font-size: 40rpx;
+  font-weight: 300;
+  line-height: 1;
+}
+
+.list-row-danger {
+  color: #e5484d;
+}
+
+.import-box { padding: 20rpx 0; }
 .import-input { width: 100%; min-height: 200rpx; background: #f6f7fb; border: 2rpx solid #e3e7f0; border-radius: 14rpx; padding: 20rpx; font-size: 26rpx; box-sizing: border-box; }

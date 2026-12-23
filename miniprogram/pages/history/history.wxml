@@ -29,10 +29,6 @@
           <text>{{item.createdText}}</text>
         </view>
         <view class="detail-row">
-          <text class="detail-label">离开</text>
-          <text>{{item.endedText}}</text>
-        </view>
-        <view class="detail-row">
           <text class="detail-label">预估停车费</text>
           <text class="detail-strong">{{item.feeText}}</text>
         </view>
