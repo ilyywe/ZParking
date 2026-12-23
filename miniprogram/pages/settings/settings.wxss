@@ -105,3 +105,25 @@
 
 .feedback-email { margin-left: auto; color: #4f6df5; font-size: 28rpx; }
 .feedback-tip { padding: 0 0 18rpx; color: #8a93a6; font-size: 24rpx; line-height: 1.5; }
+
+/* 分享按钮强制左对齐，抵消微信 button 默认居中 */
+.share-row {
+  display: block !important;
+  justify-content: flex-start !important;
+  margin: 0 !important;
+  padding: 0 !important;
+  text-align: left !important;
+}
+.share-row::after { border: none !important; }
+.share-row-inner {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  width: 100%;
+  min-height: 96rpx;
+  margin: 0;
+  padding: 0;
+  box-sizing: border-box;
+  text-align: left;
+}
+.share-row-inner > text:first-child { margin: 0; padding: 0; text-align: left; }
