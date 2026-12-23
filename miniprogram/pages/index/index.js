@@ -58,7 +58,8 @@ Page({
     floorOptions: ['B3', 'B2', 'B1', '1F', '2F', '3F'],
     areaOptions: ['A区', 'B区', 'C区', 'D区', 'E区', 'F区'],
     recognizedTip: '',
-    formFavoriteId: ''
+    formFavoriteId: '',
+    showQuickChips: true
   },
 
   _timer: null,
@@ -165,6 +166,7 @@ Page({
       // 只有一辆车时默认选中，省一步点选
       recognizedTip: '',
       formFavoriteId: '',
+      showQuickChips: true,
       formVehicleId: this.data.vehicles.length === 1 ? this.data.vehicles[0].id : ''
     });
   },
@@ -196,6 +198,7 @@ Page({
       formPhotos: (r.photos || []).slice(),
       recognizedTip: '',
       formFavoriteId: (r.feeRuleSnapshot && r.feeRuleSnapshot.favoriteId) || '',
+      showQuickChips: !((r.feeRuleSnapshot && r.feeRuleSnapshot.favoriteId) && r.floor && r.area),
       formVehicleId: r.vehicleId || ''
     });
   },
@@ -208,6 +211,11 @@ Page({
   applyFavorite(e) {
     const fav = this.data.favorites.find((f) => f.id === e.currentTarget.dataset.id);
     if (!fav) return;
+    // 再次点击已选中的常用停车场即取消选择，快捷按钮重新显示（已填内容保留）
+    if (this.data.formFavoriteId === fav.id) {
+      this.setData({ formFavoriteId: '', recognizedTip: '', showQuickChips: true });
+      return;
+    }
     const cur = this.data.form;
     const form = Object.assign({}, cur, {
       parkingName: fav.name || cur.parkingName,
@@ -216,7 +224,8 @@ Page({
       area: cur.area || fav.area || '',
       note: cur.note || fav.note || ''
     });
-    const patch = { form, formFavoriteId: fav.id };
+    // 楼层和区域都已带出时隐藏快捷按钮，减少占位；缺一项则保留方便补选
+    const patch = { form, formFavoriteId: fav.id, showQuickChips: !(form.floor && form.area) };
     if (typeof fav.latitude === 'number' && typeof fav.longitude === 'number') {
       patch.formLocation = {
         latitude: fav.latitude, longitude: fav.longitude,
@@ -283,13 +292,21 @@ Page({
 
   onFieldInput(e) {
     const field = e.currentTarget.dataset.field;
-    this.setData({ ['form.' + field]: e.detail.value });
+    const patch = { ['form.' + field]: e.detail.value };
+    // 手动清空楼层或区域后，快捷按钮重新显示方便重选
+    if ((field === 'floor' || field === 'area') && !String(e.detail.value || '').trim()) {
+      patch.showQuickChips = true;
+    }
+    this.setData(patch);
   },
 
   pickChip(e) {
     const field = e.currentTarget.dataset.field;
     const value = e.currentTarget.dataset.value;
-    this.setData({ ['form.' + field]: this.data.form[field] === value ? '' : value });
+    const next = this.data.form[field] === value ? '' : value;
+    const patch = { ['form.' + field]: next };
+    if (!next) patch.showQuickChips = true;
+    this.setData(patch);
   },
 
   // 定位成功后自动识别附近的常用停车场，只补空字段，不覆盖手填内容
@@ -307,6 +324,7 @@ Page({
     this.setData({
       form,
       formFavoriteId: fav.id,
+      showQuickChips: !(form.floor && form.area),
       recognizedTip: '已识别常用停车场「' + fav.name + '」，已自动带出，补车位号即可' +
         (store.hasFeeRule(fav.feeRule) ? '，费用按该停车场规则估算' : '')
     });

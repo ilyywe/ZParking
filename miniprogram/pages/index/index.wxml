@@ -111,7 +111,7 @@
     <view class="field" wx:if="{{favorites.length}}">
       <view class="field-label">常用停车场（一键带出）</view>
       <view class="chip-row">
-        <view wx:for="{{favorites}}" wx:key="id" class="chip" data-id="{{item.id}}" bindtap="applyFavorite">{{item.name}}{{item.floor ? ' · ' + item.floor : ''}}</view>
+        <view wx:for="{{favorites}}" wx:key="id" class="chip {{item.id === formFavoriteId ? 'chip-active' : ''}}" data-id="{{item.id}}" bindtap="applyFavorite">{{item.name}}{{item.floor ? ' · ' + item.floor : ''}}</view>
       </view>
     </view>
 
@@ -164,13 +164,13 @@
     </view>
 
     <view class="recognized-tip" wx:if="{{recognizedTip}}">{{recognizedTip}}</view>
-    <view class="field">
+    <view class="field" wx:if="{{showQuickChips}}">
       <view class="field-label">楼层快捷</view>
       <view class="chip-row chip-row-quick">
         <view wx:for="{{floorOptions}}" wx:key="*this" class="chip chip-sm {{form.floor === item ? 'chip-active' : ''}}" data-field="floor" data-value="{{item}}" bindtap="pickChip">{{item}}</view>
       </view>
     </view>
-    <view class="field">
+    <view class="field" wx:if="{{showQuickChips}}">
       <view class="field-label">区域快捷</view>
       <view class="chip-row chip-row-quick">
         <view wx:for="{{areaOptions}}" wx:key="*this" class="chip chip-sm {{form.area === item ? 'chip-active' : ''}}" data-field="area" data-value="{{item}}" bindtap="pickChip">{{item}}</view>
