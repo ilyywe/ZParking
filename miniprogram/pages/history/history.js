@@ -2,25 +2,49 @@ const config = require('../../config/index');
 const store = require('../../utils/store');
 const ad = require('../../utils/ad');
 const photosUtil = require('../../utils/photos');
+const geo = require('../../utils/geo');
 const { formatDateTime, formatDuration, calcFee, formatMoney } = require('../../utils/time');
-const { filterHistory } = require('../../utils/features');
+const { filterHistory, spotDisplayText, separateNoteText } = require('../../utils/features');
+const { recordFee } = require('../../utils/stats');
+
+/** 标注图标识：文件名带 _annotated 标记，或记录 annotatedPhotos 列表命中（旧标注图靠后者）。 */
+function isAnnotatedPhoto(record, photoPath) {
+  if (!photoPath) return false;
+  if (/_annotated\.[a-zA-Z0-9]+(\?.*)?$/.test(String(photoPath))) return true;
+  return Array.isArray(record && record.annotatedPhotos) && record.annotatedPhotos.indexOf(photoPath) >= 0;
+}
 
 function decorate(r, feeSettings) {
-  const hasLocation = r.latitude != null && r.longitude != null && isFinite(Number(r.latitude)) && isFinite(Number(r.longitude)) && Math.abs(Number(r.latitude)) <= 90 && Math.abs(Number(r.longitude)) <= 180;
-  const parts = [];
-  if (r.floor) parts.push(r.floor);
-  if (r.area) parts.push(r.area);
-  if (r.spot) parts.push(r.spot + '号车位');
-  const hasFeeSnapshot = r.feeSnapshot !== null && r.feeSnapshot !== undefined && r.feeSnapshot !== '' && isFinite(Number(r.feeSnapshot)) && Number(r.feeSnapshot) >= 0;
-  const fee = hasFeeSnapshot ? { fee: Number(r.feeSnapshot) } : calcFee(r.createdAt, r.endedAt || Date.now(), store.resolveFeeSettings(r, feeSettings));
+  const hasLocation = geo.isValidLocation(r.latitude, r.longitude);
+  const ended = r.status === 'ended';
+  const chargeType = store.effectiveChargeType(r);
+  // 费用口径与统计页统一（utils/stats.recordFee）：免费按 ¥0 已估，
+  // 收费有快照用快照、无快照按规则估算，未填每小时/未选收费类型为未估算。
+  // 正在停车尚未结束，按当前时刻实时估算（口径同找车页）。
+  let feeValue = null;
+  if (ended) {
+    feeValue = recordFee(r, feeSettings);
+  } else if (chargeType === 'paid') {
+    feeValue = calcFee(r.createdAt, Date.now(), store.resolveFeeSettings(r, feeSettings)).fee;
+  }
+  const feeEstimated = feeValue !== null && feeValue !== undefined;
   const hasDurationSnapshot = r.durationMinutesSnapshot !== null && r.durationMinutesSnapshot !== undefined && r.durationMinutesSnapshot !== '' && isFinite(Number(r.durationMinutesSnapshot)) && Number(r.durationMinutesSnapshot) >= 0;
+  const durationMinutes = hasDurationSnapshot
+    ? Number(r.durationMinutesSnapshot)
+    : Math.max(0, Math.floor(((r.endedAt || Date.now()) - r.createdAt) / 60000));
   return Object.assign({}, r, {
     title: r.parkingName || r.locationName || '停车记录',
-    spotText: parts.join(' · '),
+    spotText: spotDisplayText(r),
+    noteText: separateNoteText(r),
     createdText: formatDateTime(r.createdAt),
-    durationText: hasDurationSnapshot ? formatDuration(Number(r.durationMinutesSnapshot) * 60000) : formatDuration((r.endedAt || Date.now()) - r.createdAt),
-    feeText: formatMoney(fee.fee),
+    endedText: ended && r.endedAt ? formatDateTime(r.endedAt) : '',
+    durationText: ended && durationMinutes < 1 ? '不足1分钟' : formatDuration(durationMinutes * 60000),
+    // 已结束记录始终显示费用行：已估显示金额，未估明确标注（与统计页一致）
+    feeEstimated,
+    feeText: feeEstimated ? formatMoney(feeValue) : (ended || chargeType === 'paid' ? '未估算' : ''),
+    chargeText: chargeType === 'free' ? '免费停车' : chargeType === 'paid' ? '收费停车' : '',
     vehicleText: r.vehicleName ? r.vehicleName + (r.vehiclePlateTail ? ' · 车牌尾号 ' + r.vehiclePlateTail : '') + (r.vehicleColor ? ' · ' + r.vehicleColor : '') : '',
+    photoItems: (r.photos || []).map((photo) => ({ path: photo, annotated: isAnnotatedPhoto(r, photo) })),
     hasLocation
   });
 }
@@ -32,6 +56,7 @@ Page({
     records: [],
     allRecords: [],
     activeRecords: [],
+    filteredActiveRecords: [],
     keyword: ''
   },
 
@@ -54,13 +79,14 @@ Page({
     const allRecords = premium
       ? store.getHistoryRecords().map((r) => decorate(r, feeSettings))
       : [];
-    const keyword = allRecords.length ? this.data.keyword : '';
-    // 未结束的当前停车也显示在历史页顶部，结束前一直可见
+    // 未结束的当前停车也显示在历史页顶部，结束前一直可见；搜索同时覆盖正在停车
     const activeRecords = store.getActiveRecords().map((r) => decorate(r, feeSettings));
+    const keyword = (allRecords.length || activeRecords.length) ? this.data.keyword : '';
     this.setData({
       premium,
       showPremiumFeatures,
       activeRecords,
+      filteredActiveRecords: filterHistory(activeRecords, keyword),
       allRecords,
       keyword,
       records: filterHistory(allRecords, keyword)
@@ -76,11 +102,27 @@ Page({
 
   onSearchInput(e) {
     const keyword = e.detail.value;
-    this.setData({ keyword, records: filterHistory(this.data.allRecords, keyword) });
+    this.setData({
+      keyword,
+      records: filterHistory(this.data.allRecords, keyword),
+      filteredActiveRecords: filterHistory(this.data.activeRecords, keyword)
+    });
   },
 
   clearSearch() {
-    this.setData({ keyword: '', records: this.data.allRecords });
+    this.setData({ keyword: '', records: this.data.allRecords, filteredActiveRecords: this.data.activeRecords });
+  },
+
+  /** 正在停车点击进入对应记录的一键找车（传记录 ID，多车不串）。 */
+  goFindCar(e) {
+    const id = e && e.currentTarget && e.currentTarget.dataset ? e.currentTarget.dataset.id : '';
+    if (!id || this._navBusy) return;
+    this._navBusy = true;
+    wx.navigateTo({
+      url: '/pages/findcar/findcar?id=' + encodeURIComponent(id),
+      fail: () => wx.showToast({ title: '打开找车页失败，请重试', icon: 'none' }),
+      complete: () => { setTimeout(() => { this._navBusy = false; }, 600); }
+    });
   },
 
   goParking() {
@@ -138,6 +180,7 @@ Page({
         if (!res.confirm) return;
         store.deleteRecord(r.id);
         photosUtil.removeUnreferencedPhotoFiles(r.photos || [], store.loadRecords());
+        photosUtil.cleanupOrphanPhotoFiles(store.loadRecords());
         this.refresh();
         wx.showToast({ title: '已删除', icon: 'success' });
       }
@@ -158,6 +201,7 @@ Page({
         this.data.allRecords.forEach((r) => (r.photos || []).forEach((p) => historyPhotos.push(p)));
         store.saveRecords(store.loadRecords().filter((r) => r.status !== 'ended'));
         photosUtil.removeUnreferencedPhotoFiles(historyPhotos, store.loadRecords());
+        photosUtil.cleanupOrphanPhotoFiles(store.loadRecords());
         this.refresh();
         wx.showToast({ title: '已清空', icon: 'success' });
       }

@@ -11,5 +11,19 @@
 .arrow { font-size: 96rpx; line-height: 1.1; color: #4f6df5; transition: transform 0.2s linear; }
 .distance-text { font-size: 40rpx; font-weight: 700; margin: 8rpx 0; }
 .reloc-btn { margin-top: 20rpx; width: 100%; }
-.big-photo { width: 100%; height: 520rpx; border-radius: 18rpx; background: #eef0f5; display: block; margin-bottom: 18rpx; }
+.big-photo-wrap { position: relative; margin-bottom: 18rpx; }
+.big-photo { width: 100%; height: 520rpx; border-radius: 18rpx; background: #eef0f5; display: block; }
+.photo-badge {
+  position: absolute;
+  left: 10rpx;
+  top: 10rpx;
+  padding: 4rpx 12rpx;
+  border-radius: 999rpx;
+  background: rgba(229, 72, 77, 0.92);
+  color: #ffffff;
+  font-size: 22rpx;
+  line-height: 1.4;
+}
 .big-btn { width: 100%; margin-top: 8rpx; }
+
+.near-tip { margin-top: 16rpx; background: #eef7ee; border: 2rpx solid #cfe6cf; color: #2e7d32; border-radius: 14rpx; padding: 16rpx 22rpx; font-size: 28rpx; font-weight: 600; line-height: 1.55; }

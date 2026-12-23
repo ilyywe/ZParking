@@ -161,3 +161,48 @@
 .share-row { min-height: 96rpx; }
 .share-row-inner { min-height: 96rpx; }
 .feedback-email { color: #4f6df5; font-weight: 400; }
+
+/* 停车费估算规则卡片：紧凑版 */
+.fee-card {
+  padding: 24rpx;
+  margin-bottom: 20rpx;
+  border-radius: 20rpx;
+}
+.fee-card .card-title {
+  font-size: 30rpx;
+  margin-bottom: 6rpx;
+}
+.fee-card .fee-desc {
+  font-size: 24rpx;
+  line-height: 1.45;
+  margin-bottom: 14rpx;
+}
+.fee-card .field-row {
+  gap: 14rpx;
+}
+.fee-card .field-label {
+  font-size: 26rpx;
+  margin-bottom: 6rpx;
+}
+.fee-card .field-input {
+  height: 72rpx;
+  min-height: 72rpx;
+  line-height: 72rpx;
+  font-size: 28rpx;
+  padding: 0 14rpx;
+  border-radius: 12rpx;
+}
+.fee-placeholder {
+  color: #a7aebc;
+  font-size: 26rpx;
+  line-height: 72rpx;
+}
+.fee-card .save-btn {
+  min-height: 72rpx;
+  font-size: 28rpx;
+  margin-top: 2rpx;
+  border-radius: 14rpx;
+}
+
+.clear-fee-btn { color: #e5484d; }
+.backup-privacy { margin-top: 16rpx; }

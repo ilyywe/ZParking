@@ -6,6 +6,18 @@
   </view>
   <block wx:else>
     <view class="card">
+      <view class="card-title">总览</view>
+      <view class="detail-rows">
+        <view class="detail-row"><text class="detail-label">停车次数</text><text>{{totalCount}} 次</text></view>
+        <view class="detail-row"><text class="detail-label">总时长</text><text>{{totalDurationText}}</text></view>
+        <view class="detail-row">
+          <text class="detail-label">预估费用合计</text>
+          <text class="detail-strong">{{totalFeeText || '未估算'}}</text>
+        </view>
+      </view>
+      <view class="muted fee-note">已估 {{estimatedCount}} 次<text wx:if="{{unestimatedCount}}">，未估算 {{unestimatedCount}} 次未计入合计</text><text wx:else>，全部已估算</text>。免费停车按 ¥0 计入已估；收费但未填每小时费用、或未选择收费类型的记为未估算。</view>
+    </view>
+    <view class="card">
       <view class="card-title">按月统计</view>
       <view class="month" wx:for="{{months}}" wx:key="key">
         <view class="month-head">
@@ -14,16 +26,23 @@
         </view>
         <view class="detail-rows">
           <view class="detail-row"><text class="detail-label">总时长</text><text>{{item.durationText}}</text></view>
-          <view class="detail-row"><text class="detail-label">预估费用</text><text class="detail-strong">{{item.feeText}}</text></view>
+          <view class="detail-row">
+            <text class="detail-label">预估费用</text>
+            <text class="detail-strong">{{item.feeText || '未估算'}}</text>
+          </view>
+          <view class="detail-row">
+            <text class="detail-label">费用口径</text>
+            <text class="muted">{{item.feeNote}}</text>
+          </view>
         </view>
       </view>
-      <view class="muted">费用按你在设置里填写的规则估算，仅供参考，以停车场实际收费为准。</view>
+      <view class="muted">费用口径与历史记录一致：超出免费时长后不足 1 小时按 1 小时计，封顶价为单次停车总封顶（不是每天封顶）。估算仅供参考，以停车场实际收费为准。</view>
     </view>
     <view class="card" wx:if="{{topPlaces.length}}">
       <view class="card-title">最常去的停车场</view>
       <view class="place" wx:for="{{topPlaces}}" wx:key="name">
         <text class="place-name">{{index + 1}}. {{item.name}}</text>
-        <text class="muted">{{item.count}} 次 · {{item.feeText}}</text>
+        <text class="muted">{{item.count}} 次{{item.feeText ? ' · 预估 ' + item.feeText : ' · 未估算'}}{{item.feeNote ? ' · ' + item.feeNote : ''}}</text>
       </view>
     </view>
   </block>

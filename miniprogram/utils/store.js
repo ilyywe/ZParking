@@ -1,59 +1,481 @@
 /**
  * 本地数据存储：全部数据只保存在用户手机本地（wx.setStorageSync），
  * 不联网、不上传、不依赖任何后端。
+ *
+ * 存储安全口径：
+ * - 读取区分「无数据」（key 不存在，getStorageSync 返回 ''/null/undefined）
+ *   与「读取失败/数据损坏」（抛错，或类型不对、整表无法解析）；
+ * - 读取失败后该 key 被封锁：任何普通写入都抛错并提示，绝不拿空列表
+ *   覆盖旧数据。恢复只能走显式操作：clearAllData() 清除，或写入时传
+ *   {force:true}（如用户确认导入备份覆盖时）；
+ * - 写入捕获异常并归一化为带 code/userMessage 的错误，超限单独分类，
+ *   同时 toast 提示用户（页面 catch 后自己的 toast 会覆盖它）；
+ * - 坐标统一走 geo.normalizeLocation：空/布尔/(0,0) 一律存 null,null；
+ * - 费率快照全锁定：feeRuleSnapshot 是对象即已锁定，缺项不再回退全局；
+ *   结束时未估算落 feeNotEstimated=true，历史永不追溯补算。
  */
+const config = require('../config/index');
+const { calcFee, nullableNumber, parseTimestamp, MAX_FEE_FIELD } = require('./time');
+const { normalizeLocation } = require('./geo');
+
 const RECORDS_KEY = 'parking_records_v1';
 const UNLOCK_UNTIL_KEY = 'parking_unlock_until_v1';
 const FEE_SETTINGS_KEY = 'parking_fee_settings_v1';
 const VEHICLES_KEY = 'parking_vehicles_v1';
 const FAVORITES_KEY = 'parking_favorite_places_v1';
+const STORAGE_KEYS = {
+  records: RECORDS_KEY,
+  unlockUntil: UNLOCK_UNTIL_KEY,
+  feeSettings: FEE_SETTINGS_KEY,
+  vehicles: VEHICLES_KEY,
+  favorites: FAVORITES_KEY
+};
+
+const MAX_FEE_SNAPSHOT = 1000000; // 单条费用快照上限（元）
+const MAX_DURATION_MINUTES = 10 * 366 * 1440; // 单条时长快照上限（约 10 年）
+const MIN_TIMESTAMP = 946684800000; // 2000-01-01
+const MAX_TIMESTAMP = 4102444800000; // 2100-01-01
+const STORAGE_SINGLE_KEY_LIMIT = 1048576; // 微信单 key 上限 1MB
+const MAX_PHOTOS_PER_RECORD = 20;
+
+const ERR_READ_FAILED = 'STORAGE_READ_FAILED';
+const ERR_CORRUPT = 'STORAGE_DATA_CORRUPT';
+const ERR_WRITE_FAILED = 'STORAGE_WRITE_FAILED';
+const ERR_QUOTA = 'STORAGE_QUOTA_EXCEEDED';
+const ERR_VALIDATION = 'VALIDATION_FAILED';
 
 function uid() {
   return 'r_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 10);
 }
 
-function sanitizeRecord(r) {
-  if (!r || typeof r !== 'object' || Array.isArray(r)) return null;
-  if (!r.id || !isFinite(Number(r.createdAt)) || Number(r.createdAt) <= 0) return null;
-  const out = Object.assign({}, r);
-  out.id = String(r.id);
-  out.createdAt = Number(r.createdAt);
-  out.status = r.status === 'ended' ? 'ended' : 'active';
-  out.endedAt = out.status === 'ended' && isFinite(Number(r.endedAt)) && Number(r.endedAt) >= out.createdAt
-    ? Number(r.endedAt) : (out.status === 'ended' ? out.createdAt : null);
-  const lat = Number(r.latitude); const lng = Number(r.longitude);
-  const hasLoc = r.latitude != null && r.longitude != null && isFinite(lat) && isFinite(lng) &&
-    Math.abs(lat) <= 90 && Math.abs(lng) <= 180;
-  out.latitude = hasLoc ? lat : null;
-  out.longitude = hasLoc ? lng : null;
-  ['parkingName','locationName','address','floor','area','spot','note','vehicleId','vehicleName','vehiclePlateTail','vehicleColor']
-    .forEach((k) => { out[k] = typeof r[k] === 'string' ? r[k] : ''; });
-  out.photos = Array.isArray(r.photos) ? r.photos.filter((p) => typeof p === 'string' && p) : [];
-  ['feeSnapshot','durationMinutesSnapshot'].forEach((k) => {
-    const v = r[k];
-    out[k] = v != null && v !== '' && isFinite(Number(v)) && Number(v) >= 0 ? Number(v) : null;
+function isPlainObject(v) {
+  return !!v && typeof v === 'object' && !Array.isArray(v);
+}
+
+function makeError(code, message, userMessage, key, cause) {
+  const err = new Error(message);
+  err.code = code;
+  err.userMessage = userMessage || message;
+  if (key) err.storageKey = key;
+  if (cause !== undefined) err.cause = cause;
+  return err;
+}
+
+function validationError(message) {
+  return makeError(ERR_VALIDATION, message, message);
+}
+
+/** 写入/封锁异常的用户提示；无 wx.showToast（如 node 测试）时静默。 */
+function notifyStorageError(err) {
+  try {
+    if (typeof wx !== 'undefined' && wx && typeof wx.showToast === 'function') {
+      wx.showToast({ title: (err && err.userMessage) || '保存失败，请重试', icon: 'none', duration: 2500 });
+    }
+  } catch (e) { /* 提示失败不掩盖原始错误 */ }
+}
+
+// ---- 底层读写：区分无数据/读取失败，失败封锁禁止覆盖 ----
+const blockedKeys = {}; // key -> {code, message, at}
+
+function markBlocked(key, err) {
+  blockedKeys[key] = { code: err.code, message: err.message, at: Date.now() };
+}
+function clearBlocked(key) { delete blockedKeys[key]; }
+
+function isStorageBlocked(key) {
+  if (key) return !!blockedKeys[key] || !!blockedKeys[STORAGE_KEYS[key]];
+  return Object.keys(blockedKeys).length > 0;
+}
+
+function getStorageStatus() {
+  const errors = {};
+  Object.keys(blockedKeys).forEach((k) => { errors[k] = Object.assign({}, blockedKeys[k]); });
+  return { blockedKeys: Object.keys(blockedKeys), errors };
+}
+
+/**
+ * 原始读取：{ok, exists, value, error}
+ * exists=false 表示无数据（可正常写入）；ok=false 表示读取失败（已封锁）。
+ */
+function readRaw(key) {
+  let value;
+  try {
+    if (typeof wx === 'undefined' || !wx || typeof wx.getStorageSync !== 'function') {
+      throw new Error('wx.getStorageSync unavailable');
+    }
+    value = wx.getStorageSync(key);
+  } catch (e) {
+    const err = makeError(ERR_READ_FAILED,
+      '读取本地数据失败（' + key + '）：' + ((e && (e.errMsg || e.message)) || e),
+      '本地数据读取失败，未覆盖原数据', key, e);
+    markBlocked(key, err);
+    return { ok: false, exists: false, value: undefined, error: err };
+  }
+  if (value === '' || value === null || value === undefined) {
+    clearBlocked(key);
+    return { ok: true, exists: false, value: undefined, error: null };
+  }
+  return { ok: true, exists: true, value, error: null };
+}
+
+function corruptResult(key, detail) {
+  const err = makeError(ERR_CORRUPT,
+    '本地数据已损坏（' + key + '）：' + detail,
+    '本地数据读取失败，未覆盖原数据', key);
+  markBlocked(key, err);
+  return { ok: false, exists: true, value: undefined, error: err };
+}
+
+function isQuotaError(e) {
+  const msg = String((e && (e.errMsg || e.message)) || e || '').toLowerCase();
+  return msg.indexOf('exceed') >= 0 || msg.indexOf('quota') >= 0 ||
+    msg.indexOf('max size') >= 0 || msg.indexOf('storage limit') >= 0 ||
+    msg.indexOf('上限') >= 0 || msg.indexOf('超限') >= 0 || msg.indexOf('空间不足') >= 0;
+}
+
+function utf8ByteLength(s) {
+  try { return unescape(encodeURIComponent(s)).length; } catch (e) { return s.length; }
+}
+
+/**
+ * 原始写入：封锁中（且非 force）/超单 key 上限/写入抛错都归一化抛错并提示，
+ * 不会静默失败。options: {force, silent}
+ */
+function writeRaw(key, value, options) {
+  const opts = options || {};
+  if (blockedKeys[key] && !opts.force) {
+    const err = makeError(blockedKeys[key].code,
+      '本地数据读取失败，已禁止覆盖（' + key + '）',
+      '本地数据读取失败，未覆盖原数据', key);
+    if (!opts.silent) notifyStorageError(err);
+    throw err;
+  }
+  let json = null;
+  try { json = JSON.stringify(value); } catch (e) { json = null; }
+  if (json == null) {
+    const err = makeError(ERR_WRITE_FAILED, '数据无法序列化（' + key + '）', '保存失败，请重试', key);
+    if (!opts.silent) notifyStorageError(err);
+    throw err;
+  }
+  if (utf8ByteLength(json) > STORAGE_SINGLE_KEY_LIMIT) {
+    const err = makeError(ERR_QUOTA,
+      '数据超过单 key 上限 1MB（' + key + '）', '本地空间不足，保存失败', key);
+    if (!opts.silent) notifyStorageError(err);
+    throw err;
+  }
+  try {
+    wx.setStorageSync(key, value);
+  } catch (e) {
+    const quota = isQuotaError(e);
+    const err = makeError(quota ? ERR_QUOTA : ERR_WRITE_FAILED,
+      '写入本地数据失败（' + key + '）：' + ((e && (e.errMsg || e.message)) || e),
+      quota ? '本地空间不足，保存失败' : '保存失败，请重试', key, e);
+    if (!opts.silent) notifyStorageError(err);
+    throw err;
+  }
+  clearBlocked(key);
+  return value;
+}
+
+/**
+ * 写入前确认旧数据可读：从未读过就直接覆盖时，先读一遍校验类型，
+ * 读失败/类型损坏则封锁并抛错，避免盲写覆盖。force 时跳过（显式覆盖）。
+ */
+function ensureWritable(key, isValidValue, options) {
+  const opts = options || {};
+  if (opts.force) return;
+  if (blockedKeys[key]) {
+    const err = makeError(blockedKeys[key].code,
+      '本地数据读取失败，已禁止覆盖（' + key + '）',
+      '本地数据读取失败，未覆盖原数据', key);
+    if (!opts.silent) notifyStorageError(err);
+    throw err;
+  }
+  const raw = readRaw(key);
+  if (!raw.ok) {
+    if (!opts.silent) notifyStorageError(raw.error);
+    throw raw.error;
+  }
+  if (raw.exists && !isValidValue(raw.value)) {
+    const bad = corruptResult(key, '类型不正确');
+    if (!opts.silent) notifyStorageError(bad.error);
+    throw bad.error;
+  }
+  if (raw.exists) clearBlocked(key);
+}
+
+// ---- 字段归一化（严格数值：空/布尔/数组/对象不转 0/1） ----
+function strictTimestamp(v) {
+  const n = parseTimestamp(v);
+  return n !== null && n >= MIN_TIMESTAMP && n <= MAX_TIMESTAMP ? Math.floor(n) : null;
+}
+function strField(v, max) {
+  return typeof v === 'string' ? v.slice(0, max || 200) : '';
+}
+function idField(v) {
+  if (typeof v === 'string') {
+    const s = v.trim();
+    return s && s.length <= 100 ? s : null;
+  }
+  if (typeof v === 'number' && isFinite(v)) return String(v);
+  return null;
+}
+function photoList(v) {
+  if (!Array.isArray(v)) return [];
+  const seen = {};
+  const out = [];
+  v.forEach((p) => {
+    if (typeof p !== 'string' || !p || p.length > 1000 || seen[p]) return;
+    seen[p] = true;
+    if (out.length < MAX_PHOTOS_PER_RECORD) out.push(p);
   });
-  out.accuracy = r.accuracy != null && isFinite(Number(r.accuracy)) && Number(r.accuracy) >= 0 ? Number(r.accuracy) : null;
+  return out;
+}
+function moneyField(v) {
+  const n = nullableNumber(v, MAX_FEE_SNAPSHOT);
+  return n === null ? null : Math.round(n * 100) / 100;
+}
+
+// 费率没有默认值：未填写就是未设置，不显示免费倒计时、不估算停车费。
+const DEFAULT_FEE_SETTINGS = {
+  freeMinutes: null, // 未填 = 无免费时长
+  hourlyFee: null, // 未填 = 不估算停车费
+  capFee: null // 未填 = 不封顶
+};
+const FEE_FIELDS = ['freeMinutes', 'hourlyFee', 'capFee'];
+
+/** 费率规则归一化：空/布尔/负数/超上限（100000）一律未设置（null）。 */
+function normalizeFeeRule(rule) {
+  const out = { freeMinutes: null, hourlyFee: null, capFee: null };
+  if (!isPlainObject(rule)) return out;
+  FEE_FIELDS.forEach((field) => {
+    const n = nullableNumber(rule[field], MAX_FEE_FIELD);
+    if (n === null) return;
+    out[field] = field === 'freeMinutes' ? Math.floor(n) : Math.round(n * 100) / 100;
+  });
   return out;
 }
 
-function loadRecords() {
-  try {
-    const list = wx.getStorageSync(RECORDS_KEY);
-    if (!Array.isArray(list)) return [];
-    const seen = {};
-    return list.map(sanitizeRecord).filter((r) => {
-      if (!r || seen[r.id]) return false;
-      seen[r.id] = true;
-      return true;
-    });
-  } catch (e) {
-    return [];
-  }
+/** 费率快照归一化：非对象返回 null（未锁定）；对象即已锁定，哪怕三项全 null。 */
+function normalizeFeeRuleSnapshot(snapshot) {
+  if (!isPlainObject(snapshot)) return null;
+  return Object.assign(normalizeFeeRule(snapshot), {
+    favoriteId: strField(snapshot.favoriteId, 100),
+    favoriteName: strField(snapshot.favoriteName, 120)
+  });
 }
 
-function saveRecords(list) {
-  wx.setStorageSync(RECORDS_KEY, list);
+function hasFeeRule(rule) {
+  const r = normalizeFeeRule(rule);
+  return FEE_FIELDS.some((field) => r[field] !== null);
+}
+
+/** 记录费率是否已全锁定（有快照对象，缺项也不回退全局）。 */
+function isFeeRuleLocked(record) {
+  return !!record && isPlainObject(record.feeRuleSnapshot);
+}
+
+/** 收费类型：free=免费停车场，paid=收费停车场，''=未选择。旧数据有费率规则视为收费，无规则视为未选择。 */
+function effectiveChargeType(obj) {
+  if (!isPlainObject(obj)) return '';
+  if (obj.parkingChargeType === 'free' || obj.parkingChargeType === 'paid') return obj.parkingChargeType;
+  if (hasFeeRule(obj.feeRuleSnapshot) || hasFeeRule(obj.feeRule)) return 'paid';
+  return '';
+}
+
+/**
+ * 有效费率：
+ * - 记录已有 feeRuleSnapshot 对象 = 全锁定，只用快照，缺项保持 null，
+ *   之后改全局/常用规则都不影响这条记录；
+ * - 记录未选收费（免费/未选择）不套用全局，避免没填计费却出现倒计时/费用；
+ * - 常用停车场规则/裸规则/无快照旧记录：缺项回退用户实际保存的全局值。
+ */
+function resolveFeeSettings(recordOrRule, globalSettings) {
+  const global = normalizeFeeRule(globalSettings);
+  if (isPlainObject(recordOrRule) &&
+      ('parkingChargeType' in recordOrRule || 'feeRuleSnapshot' in recordOrRule)) {
+    if (effectiveChargeType(recordOrRule) !== 'paid') {
+      return { freeMinutes: null, hourlyFee: null, capFee: null };
+    }
+    if (isPlainObject(recordOrRule.feeRuleSnapshot)) {
+      return normalizeFeeRule(recordOrRule.feeRuleSnapshot);
+    }
+    return global; // 旧记录无快照：暂用已保存全局，结束时落费用快照锁定
+  }
+  let rule = null;
+  if (isPlainObject(recordOrRule)) rule = recordOrRule.feeRule || recordOrRule;
+  const own = normalizeFeeRule(rule);
+  const out = {};
+  FEE_FIELDS.forEach((field) => {
+    out[field] = own[field] !== null ? own[field] : global[field];
+  });
+  return out;
+}
+
+/** 收费记录保存时锁定完整规则快照：表单/常用规则优先，缺项回退已保存全局值，之后不再变化。 */
+function makeFeeRuleSnapshot(rule, globalSettings, favorite) {
+  const resolved = resolveFeeSettings(normalizeFeeRule(rule), globalSettings);
+  return Object.assign(resolved, {
+    favoriteId: favorite ? strField(favorite.id, 100) : '',
+    favoriteName: favorite ? strField(favorite.name, 120) : ''
+  });
+}
+
+/**
+ * 把常用停车场费率解析为完整快照锁定在记录上（专属项优先，缺项按保存时
+ * 全局值一并锁定，不再动态回退）。常用停车场无专属费率返回 null（走全局）。
+ */
+function bindFeeRuleSnapshot(favorite, globalSettings) {
+  if (!favorite || !hasFeeRule(favorite.feeRule)) return null;
+  return makeFeeRuleSnapshot(favorite.feeRule, globalSettings, favorite);
+}
+
+/** 按名称精确匹配常用停车场（手动填写同名也绑定），names 可传字符串或数组。 */
+function findFavoriteByName(favorites, names) {
+  const list = (Array.isArray(names) ? names : [names])
+    .map((n) => String(n || '').trim()).filter(Boolean);
+  if (!list.length) return null;
+  return (favorites || []).find((f) => f && list.indexOf(String(f.name || '').trim()) >= 0) || null;
+}
+
+// ---- 记录/车辆/常用停车场归一化 ----
+// 页面装饰字段不落盘；其余未知字段保留，避免新功能字段被底层吞掉。
+const TRANSIENT_FIELDS = ['title', 'spotText', 'noteText', 'createdText', 'durationText',
+  'feeText', 'freeText', 'freeState', 'chargeText', 'chargeType', 'vehicleText',
+  'hasLocation', 'markers', 'feeRuleText', 'photoCount'];
+
+function sanitizeRecord(r) {
+  if (!isPlainObject(r)) return null;
+  const id = idField(r.id);
+  const createdAt = strictTimestamp(r.createdAt);
+  if (!id || createdAt === null) return null;
+  const out = Object.assign({}, r);
+  TRANSIENT_FIELDS.forEach((k) => { delete out[k]; });
+  out.id = id;
+  out.createdAt = createdAt;
+  out.status = r.status === 'ended' ? 'ended' : 'active';
+  const endedAt = strictTimestamp(r.endedAt);
+  out.endedAt = out.status === 'ended'
+    ? (endedAt !== null && endedAt >= createdAt ? endedAt : createdAt)
+    : null;
+  const loc = normalizeLocation(r.latitude, r.longitude);
+  out.latitude = loc ? loc.latitude : null;
+  out.longitude = loc ? loc.longitude : null;
+  out.parkingName = strField(r.parkingName, 120);
+  out.locationName = strField(r.locationName, 120);
+  out.address = strField(r.address, 300);
+  out.floor = strField(r.floor, 40);
+  out.area = strField(r.area, 40);
+  out.spot = strField(r.spot, 40);
+  out.note = strField(r.note, 1000);
+  out.vehicleId = strField(r.vehicleId, 100);
+  out.vehicleName = strField(r.vehicleName, 80);
+  out.vehiclePlateTail = strField(r.vehiclePlateTail, 20);
+  out.vehicleColor = strField(r.vehicleColor, 40);
+  out.photos = photoList(r.photos);
+  out.annotatedPhotos = photoList(r.annotatedPhotos)
+    .filter((p) => out.photos.indexOf(p) >= 0);
+  // 进行中记录不带费用/时长快照，结束时统一落；避免旧快照冒充实时估算
+  out.feeSnapshot = out.status === 'ended' ? moneyField(r.feeSnapshot) : null;
+  const duration = nullableNumber(r.durationMinutesSnapshot, MAX_DURATION_MINUTES);
+  out.durationMinutesSnapshot = out.status === 'ended' && duration !== null
+    ? Math.floor(duration) : null;
+  out.accuracy = nullableNumber(r.accuracy, 100000);
+  out.parkingChargeType = r.parkingChargeType === 'free' || r.parkingChargeType === 'paid'
+    ? r.parkingChargeType : '';
+  out.feeRuleSnapshot = normalizeFeeRuleSnapshot(r.feeRuleSnapshot);
+  // 结束未估算标记：已结束且无费用快照 = 当时未估算，历史/统计永不追溯补算。
+  // 旧数据无此标记也按此归一化，避免之后填了全局费率被追溯。
+  out.feeNotEstimated = out.status === 'ended' ? out.feeSnapshot === null : false;
+  out.feeLockedAt = out.status === 'ended' ? strictTimestamp(r.feeLockedAt) : null;
+  return out;
+}
+
+function sanitizeVehicle(v) {
+  if (!isPlainObject(v)) return null;
+  const id = idField(v.id);
+  if (!id) return null;
+  const out = Object.assign({}, v);
+  TRANSIENT_FIELDS.forEach((k) => { delete out[k]; });
+  out.id = id;
+  out.name = strField(v.name, 80).trim();
+  out.plateTail = strField(v.plateTail, 20);
+  out.color = strField(v.color, 40);
+  return out;
+}
+
+function sanitizeFavorite(f) {
+  if (!isPlainObject(f)) return null;
+  const id = idField(f.id);
+  if (!id) return null;
+  const out = Object.assign({}, f);
+  TRANSIENT_FIELDS.forEach((k) => { delete out[k]; });
+  out.id = id;
+  out.name = strField(f.name, 120).trim();
+  out.floor = strField(f.floor, 40);
+  out.area = strField(f.area, 40);
+  out.note = strField(f.note, 1000);
+  out.address = strField(f.address, 300);
+  const loc = normalizeLocation(f.latitude, f.longitude);
+  out.latitude = loc ? loc.latitude : null;
+  out.longitude = loc ? loc.longitude : null;
+  out.parkingChargeType = f.parkingChargeType === 'free' || f.parkingChargeType === 'paid'
+    ? f.parkingChargeType : '';
+  out.feeRule = normalizeFeeRule(f.feeRule);
+  return out;
+}
+
+/** 列表归一化+按 id 去重，返回 {list, dropped}。 */
+function sanitizeList(rawList, sanitizer) {
+  const seen = {};
+  const list = [];
+  let dropped = 0;
+  rawList.forEach((item) => {
+    const clean = sanitizer(item);
+    if (!clean || seen[clean.id]) { dropped += 1; return; }
+    seen[clean.id] = true;
+    list.push(clean);
+  });
+  return { list, dropped };
+}
+
+// ---- 列表读写（records / vehicles / favorites 共用口径） ----
+function loadListResult(key, sanitizer) {
+  const raw = readRaw(key);
+  if (!raw.ok) return { ok: false, exists: false, list: [], dropped: 0, error: raw.error };
+  if (!raw.exists) return { ok: true, exists: false, list: [], dropped: 0, error: null };
+  if (!Array.isArray(raw.value)) {
+    const bad = corruptResult(key, '应为数组');
+    return { ok: false, exists: true, list: [], dropped: 0, error: bad.error };
+  }
+  const { list, dropped } = sanitizeList(raw.value, sanitizer);
+  if (raw.value.length > 0 && list.length === 0) {
+    // 整表一条都解析不了：按损坏处理并封锁，避免下一次保存把旧数据清掉
+    const bad = corruptResult(key, '全部条目无法解析');
+    return { ok: false, exists: true, list: [], dropped, error: bad.error };
+  }
+  clearBlocked(key);
+  return { ok: true, exists: true, list, dropped, error: null };
+}
+
+function saveList(key, list, sanitizer, options) {
+  if (!Array.isArray(list)) throw validationError('保存失败：数据格式不正确');
+  ensureWritable(key, Array.isArray, options);
+  const clean = sanitizeList(list, sanitizer).list;
+  writeRaw(key, clean, options);
+  return clean;
+}
+
+function loadRecordsResult() {
+  const r = loadListResult(RECORDS_KEY, sanitizeRecord);
+  return { ok: r.ok, exists: r.exists, records: r.list, dropped: r.dropped, error: r.error };
+}
+
+/** 读取失败返回 [] 供页面展示，但该 key 已封锁，后续写入会抛错不覆盖。 */
+function loadRecords() { return loadRecordsResult().records; }
+
+function saveRecords(list, options) {
+  return saveList(RECORDS_KEY, list, sanitizeRecord, options);
 }
 
 function getActiveRecords() {
@@ -68,56 +490,192 @@ function getHistoryRecords() {
     .sort((a, b) => (b.endedAt || 0) - (a.endedAt || 0));
 }
 
-function upsertRecord(record) {
-  const list = loadRecords();
-  const idx = list.findIndex((r) => r.id === record.id);
-  if (idx >= 0) {
-    list[idx] = record;
-  } else {
-    list.unshift(record);
+function getRecordById(id) {
+  return loadRecords().find((r) => r.id === id) || null;
+}
+
+/**
+ * 费率锁保护（编辑保存时）：
+ * - 已结束记录：状态/结束时间/时长/费用快照/未估算标记/费率快照/收费类型
+ *   全部以已存版本为准，编辑（如只改备注）绝不重锁、不追溯；
+ * - 进行中记录：收费类型与绑定停车场未变、且新快照只是把旧快照的空项
+ *   用当前全局/常用规则补上（典型的只改备注时页面重算）时，保留旧快照；
+ *   用户明确改了已有费率值/收费类型/绑定对象，或传 allowFeeRuleChange，
+ *   才接受新快照；传 preserveFeeLock 则无条件保留旧锁。
+ */
+function applyFeeLock(existing, incoming, options) {
+  const opts = options || {};
+  if (!existing) return incoming;
+  incoming.createdAt = existing.createdAt;
+  if (existing.status === 'ended') {
+    incoming.status = 'ended';
+    incoming.endedAt = existing.endedAt;
+    incoming.durationMinutesSnapshot = existing.durationMinutesSnapshot;
+    incoming.feeSnapshot = existing.feeSnapshot;
+    incoming.feeNotEstimated = existing.feeNotEstimated;
+    incoming.feeLockedAt = existing.feeLockedAt;
+    incoming.feeRuleSnapshot = existing.feeRuleSnapshot;
+    incoming.parkingChargeType = existing.parkingChargeType;
+    return incoming;
   }
-  saveRecords(list);
+  if (incoming.status === 'ended') return incoming; // 交给 endRecord 统一落快照
+  const oldSnap = existing.feeRuleSnapshot;
+  if (opts.preserveFeeLock) {
+    incoming.feeRuleSnapshot = isPlainObject(oldSnap) ? oldSnap : null;
+    incoming.parkingChargeType = existing.parkingChargeType;
+    return incoming;
+  }
+  if (!isPlainObject(oldSnap) || opts.allowFeeRuleChange) return incoming;
+  const newSnap = incoming.feeRuleSnapshot;
+  const sameType = effectiveChargeType(existing) === effectiveChargeType(incoming);
+  if (!isPlainObject(newSnap)) {
+    if (sameType) incoming.feeRuleSnapshot = oldSnap;
+    return incoming;
+  }
+  const sameFavorite = (oldSnap.favoriteId || '') === (newSnap.favoriteId || '');
+  const onlyFillsBlanks = FEE_FIELDS.every((f) =>
+    oldSnap[f] === null || oldSnap[f] === undefined || oldSnap[f] === newSnap[f]);
+  if (sameType && sameFavorite && onlyFillsBlanks) {
+    incoming.feeRuleSnapshot = oldSnap;
+  }
+  return incoming;
+}
+
+/** 结束落快照（原地修改 record）：时长、费用或未估算标记、锁定时间一次落齐。 */
+function finalizeEndedRecord(record, endedAt) {
+  const parsedEnd = strictTimestamp(endedAt);
+  const endTs = Math.max(record.createdAt, parsedEnd === null ? Date.now() : parsedEnd);
+  record.status = 'ended';
+  record.endedAt = endTs;
+  record.durationMinutesSnapshot = Math.min(
+    MAX_DURATION_MINUTES, Math.max(0, Math.floor((endTs - record.createdAt) / 60000)));
+  if (effectiveChargeType(record) === 'free') {
+    record.feeSnapshot = 0;
+    record.feeNotEstimated = false;
+  } else {
+    const fee = calcFee(record.createdAt, endTs,
+      resolveFeeSettings(record, getFeeSettings())).fee;
+    record.feeSnapshot = fee === null ? null
+      : Math.min(MAX_FEE_SNAPSHOT, Math.round(fee * 100) / 100);
+    record.feeNotEstimated = record.feeSnapshot === null;
+  }
+  record.feeLockedAt = endTs;
   return record;
 }
 
 /**
- * 结束停车：统一写入结束时间、最终时长和最终预估费用快照。
- * 首页与一键找车页共用此入口，保证两条路径结果一致；重复结束不覆盖首次快照。
+ * 新增/更新记录。读取失败抛错不覆盖；记录无效抛错。
+ * 进行中记录被直接写成 ended 时保留本次编辑字段，并统一落结束快照
+ * （不信任传入的 feeSnapshot）。options: {preserveFeeLock, allowFeeRuleChange, force, silent}
  */
-function endRecord(id, endedAt) {
-  const list = loadRecords();
+function upsertRecord(record, options) {
+  const clean = sanitizeRecord(record);
+  if (!clean) throw validationError('保存失败：记录数据不完整');
+  const loaded = loadRecordsResult();
+  if (!loaded.ok) { notifyStorageError(loaded.error); throw loaded.error; }
+  const list = loaded.records;
+  const idx = list.findIndex((r) => r.id === clean.id);
+  const existing = idx >= 0 ? list[idx] : null;
+  if (existing && existing.status === 'active' && clean.status === 'ended') {
+    const endedAt = clean.endedAt;
+    clean.status = 'active'; // 先按进行中口径套费率锁，再统一结束
+    applyFeeLock(existing, clean, options);
+    finalizeEndedRecord(clean, endedAt);
+  } else {
+    applyFeeLock(existing, clean, options);
+  }
+  if (idx >= 0) list[idx] = clean;
+  else list.unshift(clean);
+  saveRecords(list, options);
+  return clean;
+}
+
+/** 只改备注：不触碰费率快照/费用快照/状态，进行中与历史记录都可用。 */
+function updateRecordNote(id, note, options) {
+  const loaded = loadRecordsResult();
+  if (!loaded.ok) { notifyStorageError(loaded.error); throw loaded.error; }
+  const idx = loaded.records.findIndex((r) => r.id === id);
+  if (idx < 0) return null;
+  loaded.records[idx].note = strField(note, 1000);
+  saveRecords(loaded.records, options);
+  return loaded.records[idx];
+}
+
+/**
+ * 结束停车：统一写入结束时间、最终时长和最终费用快照。
+ * 费用只按已锁定快照算（无快照旧记录按结束时已保存全局算一次后锁定）；
+ * 未估算（未选收费/每小时未填）落 feeNotEstimated=true，之后永不追溯。
+ * 重复结束不覆盖首次快照；读取失败抛错不覆盖。
+ */
+function endRecord(id, endedAt, options) {
+  const loaded = loadRecordsResult();
+  if (!loaded.ok) { notifyStorageError(loaded.error); throw loaded.error; }
+  const list = loaded.records;
   const idx = list.findIndex((r) => r.id === id);
   if (idx < 0) return null;
   const record = list[idx];
   if (record.status === 'ended') return record;
-  const endTs = endedAt || Date.now();
-  record.status = 'ended';
-  record.endedAt = endTs;
-  record.durationMinutesSnapshot = Math.max(0, Math.floor((endTs - record.createdAt) / 60000));
-  record.feeSnapshot = calcFee(record.createdAt, endTs, resolveFeeSettings(record, getFeeSettings())).fee;
+  finalizeEndedRecord(record, endedAt);
   list[idx] = record;
-  saveRecords(list);
+  saveRecords(list, options);
   return record;
 }
 
-function deleteRecord(id) {
-  saveRecords(loadRecords().filter((r) => r.id !== id));
+function deleteRecord(id, options) {
+  const loaded = loadRecordsResult();
+  if (!loaded.ok) { notifyStorageError(loaded.error); throw loaded.error; }
+  const next = loaded.records.filter((r) => r.id !== id);
+  if (next.length === loaded.records.length) return false;
+  saveRecords(next, options);
+  return true;
 }
 
-function getUnlockUntil() {
-  try {
-    return Number(wx.getStorageSync(UNLOCK_UNTIL_KEY)) || 0;
-  } catch (e) {
-    return 0;
+// ---- 照片引用（孤儿清理的纯逻辑，实际删文件在 utils/photos） ----
+function collectReferencedPhotoPaths(records) {
+  const used = {};
+  (Array.isArray(records) ? records : []).forEach((r) => {
+    if (!r) return;
+    photoList(r.photos).forEach((p) => { used[p] = true; });
+    photoList(r.annotatedPhotos).forEach((p) => { used[p] = true; });
+  });
+  return Object.keys(used);
+}
+
+/** filePaths 中未被任何记录引用的路径（去重、只留字符串）。 */
+function findOrphanPhotoPaths(filePaths, records) {
+  const used = {};
+  collectReferencedPhotoPaths(records).forEach((p) => { used[p] = true; });
+  const seen = {};
+  return (Array.isArray(filePaths) ? filePaths : []).filter((p) => {
+    if (typeof p !== 'string' || !p || used[p] || seen[p]) return false;
+    seen[p] = true;
+    return true;
+  });
+}
+
+// ---- 解锁时间 ----
+function getUnlockUntilResult() {
+  const raw = readRaw(UNLOCK_UNTIL_KEY);
+  if (!raw.ok) return { ok: false, exists: false, unlockUntil: 0, error: raw.error };
+  if (!raw.exists) return { ok: true, exists: false, unlockUntil: 0, error: null };
+  const ts = strictTimestamp(raw.value);
+  if (ts === null) {
+    const bad = corruptResult(UNLOCK_UNTIL_KEY, '应为时间戳');
+    return { ok: false, exists: true, unlockUntil: 0, error: bad.error };
   }
+  clearBlocked(UNLOCK_UNTIL_KEY);
+  return { ok: true, exists: true, unlockUntil: ts, error: null };
 }
 
-function setUnlockUntil(ts) {
-  wx.setStorageSync(UNLOCK_UNTIL_KEY, ts);
-}
+function getUnlockUntil() { return getUnlockUntilResult().unlockUntil; }
 
-const config = require('../config/index');
-const { calcFee } = require('./time');
+function setUnlockUntil(ts, options) {
+  const clean = strictTimestamp(ts);
+  if (clean === null) throw validationError('保存失败：解锁时间不正确');
+  ensureWritable(UNLOCK_UNTIL_KEY, (v) => strictTimestamp(v) !== null, options);
+  writeRaw(UNLOCK_UNTIL_KEY, clean, options);
+  return clean;
+}
 
 function isPremium() {
   // 当前全功能开放：免看视频直接使用高级功能
@@ -127,198 +685,185 @@ function isPremium() {
   return getUnlockUntil() > Date.now();
 }
 
-const DEFAULT_FEE_SETTINGS = {
-  freeMinutes: 30, // 免费时长（分钟）
-  hourlyFee: 5, // 每小时费用（元）
-  capFee: 0 // 封顶价（元），不填/0 表示不封顶
-};
-
-function getFeeSettings() {
-  try {
-    const saved = wx.getStorageSync(FEE_SETTINGS_KEY);
-    if (saved && typeof saved === 'object' && !Array.isArray(saved)) {
-      const out = Object.assign({}, DEFAULT_FEE_SETTINGS);
-      ['freeMinutes','hourlyFee','capFee'].forEach((k) => {
-        const n = Number(saved[k]);
-        if (saved[k] != null && saved[k] !== '' && isFinite(n) && n >= 0) {
-          out[k] = k === 'freeMinutes' ? Math.floor(n) : Math.round(n * 100) / 100;
-        }
-      });
-      return out;
-    }
-  } catch (e) {
-    // ignore
+// ---- 全局费率设置 ----
+function getFeeSettingsResult() {
+  const raw = readRaw(FEE_SETTINGS_KEY);
+  if (!raw.ok) return { ok: false, exists: false, settings: {}, error: raw.error };
+  if (!raw.exists) return { ok: true, exists: false, settings: {}, error: null };
+  if (!isPlainObject(raw.value)) {
+    const bad = corruptResult(FEE_SETTINGS_KEY, '应为对象');
+    return { ok: false, exists: true, settings: {}, error: bad.error };
   }
-  return Object.assign({}, DEFAULT_FEE_SETTINGS);
+  clearBlocked(FEE_SETTINGS_KEY);
+  const rule = normalizeFeeRule(raw.value);
+  const settings = {};
+  FEE_FIELDS.forEach((k) => { if (rule[k] !== null) settings[k] = rule[k]; });
+  return { ok: true, exists: true, settings, error: null };
 }
 
-/** 只返回用户实际保存过的费率项；未保存项不回填默认值，输入框保持空白占位。 */
-function getSavedFeeSettings() {
+/** 只返回用户实际保存过的费率项；未保存项不回填默认值，输入框保持空白占位。读取失败返回 {} 并封锁写入。 */
+function getSavedFeeSettings() { return getFeeSettingsResult().settings; }
+
+/** 全局费率只取用户实际保存过的值，未保存项保持未设置，不回填任何默认数字。 */
+function getFeeSettings() { return getSavedFeeSettings(); }
+
+function saveFeeSettings(settings, options) {
+  if (settings !== undefined && settings !== null && !isPlainObject(settings)) {
+    throw validationError('保存失败：费率规则格式不正确');
+  }
+  ensureWritable(FEE_SETTINGS_KEY, isPlainObject, options);
+  const rule = normalizeFeeRule(settings);
   const out = {};
-  try {
-    const saved = wx.getStorageSync(FEE_SETTINGS_KEY);
-    if (saved && typeof saved === 'object' && !Array.isArray(saved)) {
-      ['freeMinutes','hourlyFee','capFee'].forEach((k) => {
-        const n = Number(saved[k]);
-        if (saved[k] != null && saved[k] !== '' && isFinite(n) && n >= 0) {
-          out[k] = k === 'freeMinutes' ? Math.floor(n) : Math.round(n * 100) / 100;
-        }
-      });
-    }
-  } catch (e) {}
+  FEE_FIELDS.forEach((k) => { if (rule[k] !== null) out[k] = rule[k]; });
+  writeRaw(FEE_SETTINGS_KEY, out, options);
   return out;
 }
 
-function saveFeeSettings(settings) {
-  const out = {};
-  ['freeMinutes','hourlyFee','capFee'].forEach((k) => {
-    const v = settings ? settings[k] : null;
-    if (v === null || v === undefined || v === '') return;
-    const n = Number(v);
-    if (!isFinite(n) || n < 0) return;
-    out[k] = k === 'freeMinutes' ? Math.floor(n) : Math.round(n * 100) / 100;
-  });
-  wx.setStorageSync(FEE_SETTINGS_KEY, out);
+// ---- 车辆 / 常用停车场 ----
+function loadVehiclesResult() {
+  const r = loadListResult(VEHICLES_KEY, sanitizeVehicle);
+  return { ok: r.ok, exists: r.exists, vehicles: r.list, dropped: r.dropped, error: r.error };
+}
+function loadFavoritesResult() {
+  const r = loadListResult(FAVORITES_KEY, sanitizeFavorite);
+  return { ok: r.ok, exists: r.exists, favorites: r.list, dropped: r.dropped, error: r.error };
+}
+
+function getVehicles() { return loadVehiclesResult().vehicles; }
+function getFavorites() { return loadFavoritesResult().favorites; }
+
+function saveVehicles(list, options) {
+  return saveList(VEHICLES_KEY, list, sanitizeVehicle, options);
+}
+function saveFavorites(list, options) {
+  return saveList(FAVORITES_KEY, list, sanitizeFavorite, options);
+}
+
+function upsertVehicle(vehicle, options) {
+  const clean = sanitizeVehicle(vehicle);
+  if (!clean) throw validationError('保存失败：车辆数据不完整');
+  if (!clean.name) throw validationError('请填写车辆名称');
+  const loaded = loadVehiclesResult();
+  if (!loaded.ok) { notifyStorageError(loaded.error); throw loaded.error; }
+  const idx = loaded.vehicles.findIndex((v) => v.id === clean.id);
+  if (idx >= 0) loaded.vehicles[idx] = clean;
+  else loaded.vehicles.unshift(clean);
+  saveVehicles(loaded.vehicles, options);
+  return clean;
+}
+
+function deleteVehicle(id, options) {
+  const loaded = loadVehiclesResult();
+  if (!loaded.ok) { notifyStorageError(loaded.error); throw loaded.error; }
+  const next = loaded.vehicles.filter((v) => v.id !== id);
+  if (next.length === loaded.vehicles.length) return false;
+  saveVehicles(next, options);
+  return true;
+}
+
+function upsertFavorite(place, options) {
+  const clean = sanitizeFavorite(place);
+  if (!clean) throw validationError('保存失败：常用停车场数据不完整');
+  if (!clean.name) throw validationError('请填写停车场名称');
+  const loaded = loadFavoritesResult();
+  if (!loaded.ok) { notifyStorageError(loaded.error); throw loaded.error; }
+  const dup = loaded.favorites.find((f) =>
+    f.id !== clean.id && f.name.trim() === clean.name.trim());
+  if (dup) throw validationError('已有同名常用停车场，请改名区分');
+  const idx = loaded.favorites.findIndex((v) => v.id === clean.id);
+  if (idx >= 0) loaded.favorites[idx] = clean;
+  else loaded.favorites.unshift(clean);
+  saveFavorites(loaded.favorites, options);
+  return clean;
+}
+
+function deleteFavorite(id, options) {
+  const loaded = loadFavoritesResult();
+  if (!loaded.ok) { notifyStorageError(loaded.error); throw loaded.error; }
+  const next = loaded.favorites.filter((v) => v.id !== id);
+  if (next.length === loaded.favorites.length) return false;
+  saveFavorites(next, options);
+  return true;
 }
 
 /**
- * 常用停车场专属费率：favorite.feeRule = {freeMinutes, hourlyFee, capFee}，
- * 任一字段留空（null）表示该项回退设置页全局规则。旧数据无 feeRule 时全部回退全局。
+ * 显式清除全部本地数据（用户确认后调用）：即使某 key 读取失败也照常移除，
+ * 这是读取封锁的恢复路径之一。返回清除前的记录（供页面删照片文件）；
+ * 任一 key 移除失败时尝试完其余 key 后抛错提示。
  */
-const FEE_FIELDS = ['freeMinutes', 'hourlyFee', 'capFee'];
-
-function normalizeFeeRule(rule) {
-  const out = { freeMinutes: null, hourlyFee: null, capFee: null };
-  if (!rule || typeof rule !== 'object') return out;
-  FEE_FIELDS.forEach((field) => {
-    const v = rule[field];
-    if (v === null || v === undefined || v === '') return;
-    const n = Number(v);
-    if (!isFinite(n) || n < 0) return;
-    out[field] = field === 'freeMinutes' ? Math.floor(n) : Math.round(n * 100) / 100;
-  });
-  return out;
-}
-
-function hasFeeRule(rule) {
-  const r = normalizeFeeRule(rule);
-  return FEE_FIELDS.some((field) => r[field] !== null);
-}
-
-/** 有效费率：记录的 feeRuleSnapshot 优先，缺项回退全局规则，再缺回退默认值。 */
-function resolveFeeSettings(recordOrRule, globalSettings) {
-  const global = Object.assign({}, DEFAULT_FEE_SETTINGS, globalSettings || {});
-  let rule = null;
-  if (recordOrRule && typeof recordOrRule === 'object') {
-    rule = recordOrRule.feeRuleSnapshot || recordOrRule.feeRule || recordOrRule;
-  }
-  const own = normalizeFeeRule(rule);
-  const out = {};
-  FEE_FIELDS.forEach((field) => {
-    out[field] = own[field] !== null ? own[field] : Math.max(0, Number(global[field]) || 0);
-  });
-  return out;
-}
-
-/**
- * 记录保存时把常用停车场费率解析为完整快照锁定在记录上，
- * 之后改常用停车场/全局规则都不影响这条记录。无专属费率返回 null（走全局规则）。
- */
-function bindFeeRuleSnapshot(favorite, globalSettings) {
-  if (!favorite || !hasFeeRule(favorite.feeRule)) return null;
-  // 只锁定专属字段，留空项始终动态回退全局规则（与界面承诺一致）
-  return Object.assign(normalizeFeeRule(favorite.feeRule), {
-    favoriteId: favorite.id || '',
-    favoriteName: favorite.name || ''
-  });
-}
-
-/** 按名称精确匹配常用停车场（手动填写同名也绑定），names 可传字符串或数组。 */
-function findFavoriteByName(favorites, names) {
-  const list = (Array.isArray(names) ? names : [names])
-    .map((n) => String(n || '').trim()).filter(Boolean);
-  if (!list.length) return null;
-  return (favorites || []).find((f) => list.indexOf(String(f.name || '').trim()) >= 0) || null;
-}
-
-function loadList(key) {
-  try {
-    const list = wx.getStorageSync(key);
-    if (!Array.isArray(list)) return [];
-    const seen = {};
-    return list.filter((v) => v && typeof v === 'object' && !Array.isArray(v) && v.id)
-      .map((v) => Object.assign({}, v, { id: String(v.id),
-        name: typeof v.name === 'string' ? v.name : '' }))
-      .filter((v) => { if (seen[v.id]) return false; seen[v.id] = true; return true; });
-  } catch (e) { return []; }
-}
-
-function getVehicles() { return loadList(VEHICLES_KEY); }
-function saveVehicles(list) { wx.setStorageSync(VEHICLES_KEY, list || []); }
-function upsertVehicle(vehicle) {
-  const list = getVehicles();
-  const idx = list.findIndex((v) => v.id === vehicle.id);
-  if (idx >= 0) list[idx] = vehicle; else list.unshift(vehicle);
-  saveVehicles(list);
-  return vehicle;
-}
-function deleteVehicle(id) { saveVehicles(getVehicles().filter((v) => v.id !== id)); }
-
-function getFavorites() { return loadList(FAVORITES_KEY); }
-function saveFavorites(list) { wx.setStorageSync(FAVORITES_KEY, list || []); }
-function upsertFavorite(place) {
-  const list = getFavorites();
-  const idx = list.findIndex((v) => v.id === place.id);
-  if (idx >= 0) list[idx] = place; else list.unshift(place);
-  saveFavorites(list);
-  return place;
-}
-function deleteFavorite(id) { saveFavorites(getFavorites().filter((v) => v.id !== id)); }
-
-function getRecordById(id) {
-  return loadRecords().find((r) => r.id === id) || null;
-}
-
-function clearAllData() {
+function clearAllData(options) {
   const records = loadRecords();
-  wx.removeStorageSync(RECORDS_KEY);
-  wx.removeStorageSync(UNLOCK_UNTIL_KEY);
-  wx.removeStorageSync(FEE_SETTINGS_KEY);
-  wx.removeStorageSync(VEHICLES_KEY);
-  wx.removeStorageSync(FAVORITES_KEY);
+  const keys = [RECORDS_KEY, UNLOCK_UNTIL_KEY, FEE_SETTINGS_KEY, VEHICLES_KEY, FAVORITES_KEY];
+  let firstError = null;
+  keys.forEach((key) => {
+    try {
+      wx.removeStorageSync(key);
+      clearBlocked(key);
+    } catch (e) {
+      if (!firstError) {
+        firstError = makeError(ERR_WRITE_FAILED,
+          '清除本地数据失败（' + key + '）：' + ((e && (e.errMsg || e.message)) || e),
+          '清除失败，请重试', key, e);
+      }
+    }
+  });
+  if (firstError) {
+    if (!options || !options.silent) notifyStorageError(firstError);
+    throw firstError;
+  }
   return records;
 }
 
 module.exports = {
   uid,
   sanitizeRecord,
+  sanitizeVehicle,
+  sanitizeFavorite,
   loadRecords,
+  loadRecordsResult,
   saveRecords,
   getActiveRecords,
   getHistoryRecords,
   upsertRecord,
+  updateRecordNote,
   endRecord,
   deleteRecord,
+  getRecordById,
   getUnlockUntil,
+  getUnlockUntilResult,
   setUnlockUntil,
   isPremium,
   getFeeSettings,
   getSavedFeeSettings,
+  getFeeSettingsResult,
   saveFeeSettings,
   normalizeFeeRule,
+  normalizeFeeRuleSnapshot,
   hasFeeRule,
+  isFeeRuleLocked,
   resolveFeeSettings,
   bindFeeRuleSnapshot,
+  makeFeeRuleSnapshot,
+  effectiveChargeType,
   findFavoriteByName,
   clearAllData,
-  getRecordById,
   getVehicles,
+  loadVehiclesResult,
   saveVehicles,
   upsertVehicle,
   deleteVehicle,
   getFavorites,
+  loadFavoritesResult,
   saveFavorites,
   upsertFavorite,
   deleteFavorite,
+  collectReferencedPhotoPaths,
+  findOrphanPhotoPaths,
+  getStorageStatus,
+  isStorageBlocked,
+  notifyStorageError,
+  STORAGE_KEYS,
+  MAX_FEE_SNAPSHOT,
+  MAX_DURATION_MINUTES,
   DEFAULT_FEE_SETTINGS
 };

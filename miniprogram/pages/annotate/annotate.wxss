@@ -5,3 +5,4 @@
 .tool-active { background: #eef1fe; color: #4f6df5; border-color: #4f6df5; font-weight: 700; }
 .save-btn { width: 100%; margin-top: 24rpx; }
 .cancel-btn { width: 100%; margin-top: 18rpx; }
+.tip-warn { color: #d64545; }

@@ -1,5 +1,8 @@
 <view class="container">
-  <view class="muted tip">在照片上圈出柱子编号，或画箭头指向电梯口。保存后生成标注图，原图保留（照片已满 6 张时替换原图）。</view>
+  <view class="muted tip">在照片上圈出柱子编号，或画箭头指向电梯口。保存后生成带「标注图」标识的新图片（当前 {{photoCount}}/{{photoLimit}} 张）。</view>
+  <view class="muted tip tip-warn" wx:if="{{currentAnnotated}}">你正在标注的这张本身就是标注图，保存后会再生成一张新的标注图。</view>
+  <view class="muted tip tip-warn" wx:if="{{replaceHint}}">{{replaceHint}}</view>
+  <view class="muted tip" wx:else>照片未满时标注图会新增一张，原图保留。</view>
   <canvas
     id="annotateCanvas"
     type="2d"

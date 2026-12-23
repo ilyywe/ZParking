@@ -1,18 +1,76 @@
 const store = require('../../utils/store');
-const { buildStats } = require('../../utils/stats');
+const { buildStats, recordFee, monthKey } = require('../../utils/stats');
 const { formatDuration, formatMoney } = require('../../utils/time');
 
+/**
+ * 费用口径与历史页统一（utils/stats.recordFee）：
+ * 免费停车按 ¥0 计入已估；收费有费用快照用快照、无快照按规则估算；
+ * 未填每小时费用或未选择收费类型的记为未估算，不计入费用合计，并明确标注次数。
+ */
 Page({
-  data: { months: [], topPlaces: [], hasData: false },
+  data: {
+    months: [],
+    topPlaces: [],
+    hasData: false,
+    totalCount: 0,
+    estimatedCount: 0,
+    unestimatedCount: 0,
+    totalFeeText: '',
+    totalDurationText: ''
+  },
   onShow() {
-    const stats = buildStats(store.getHistoryRecords(), store.getFeeSettings());
+    const history = store.getHistoryRecords();
+    const feeSettings = store.getFeeSettings();
+    const stats = buildStats(history, feeSettings);
+
+    // buildStats 只给合计，这里按同一 recordFee 口径补已估/未估次数
+    const monthCounts = {};
+    const placeCounts = {};
+    let estimatedCount = 0;
+    history.forEach((r) => {
+      const ts = r.endedAt || r.createdAt;
+      if (!ts) return;
+      const estimated = recordFee(r, feeSettings) !== null;
+      if (estimated) estimatedCount += 1;
+      const mk = monthKey(ts);
+      if (!monthCounts[mk]) monthCounts[mk] = { estimated: 0, unestimated: 0 };
+      monthCounts[mk][estimated ? 'estimated' : 'unestimated'] += 1;
+      const name = String(r.parkingName || r.locationName || '').trim() || '未命名停车场';
+      if (!placeCounts[name]) placeCounts[name] = { estimated: 0, unestimated: 0 };
+      placeCounts[name][estimated ? 'estimated' : 'unestimated'] += 1;
+    });
+
+    const totalMinutes = stats.months.reduce((sum, m) => sum + (m.minutes || 0), 0);
+    const totalFee = Math.round(stats.months.reduce((sum, m) => sum + (m.fee || 0), 0) * 100) / 100;
+
     this.setData({
       hasData: stats.months.length > 0,
-      months: stats.months.map((m) => Object.assign({}, m, {
-        durationText: formatDuration(m.minutes * 60000),
-        feeText: formatMoney(m.fee)
-      })),
-      topPlaces: stats.topPlaces.map((p) => Object.assign({}, p, { feeText: formatMoney(p.fee) }))
+      totalCount: history.length,
+      estimatedCount,
+      unestimatedCount: history.length - estimatedCount,
+      totalFeeText: estimatedCount ? formatMoney(totalFee) : '',
+      totalDurationText: totalMinutes < 1 ? '不足1分钟' : formatDuration(totalMinutes * 60000),
+      months: stats.months.map((m) => {
+        const c = monthCounts[m.key] || { estimated: 0, unestimated: 0 };
+        return Object.assign({}, m, {
+          durationText: m.minutes < 1 ? '不足1分钟' : formatDuration(m.minutes * 60000),
+          estimatedCount: c.estimated,
+          unestimatedCount: c.unestimated,
+          feeText: c.estimated ? formatMoney(m.fee) : '',
+          feeNote: c.unestimated
+            ? '已估 ' + c.estimated + ' 次，未估算 ' + c.unestimated + ' 次未计入'
+            : '已估 ' + c.estimated + ' 次'
+        });
+      }),
+      topPlaces: stats.topPlaces.map((p) => {
+        const c = placeCounts[p.name] || { estimated: 0, unestimated: 0 };
+        return Object.assign({}, p, {
+          estimatedCount: c.estimated,
+          unestimatedCount: c.unestimated,
+          feeText: c.estimated ? formatMoney(p.fee) : '',
+          feeNote: c.unestimated ? '未估算 ' + c.unestimated + ' 次' : ''
+        });
+      })
     });
   },
   goParking() {

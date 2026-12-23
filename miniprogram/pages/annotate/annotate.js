@@ -4,15 +4,48 @@ const photosUtil = require('../../utils/photos');
 
 /**
  * 照片标注：Canvas 2D 画笔/画圈/箭头，保存为新图片。
- * 照片未满 6 张时追加标注图；已满时替换原图（原图文件在保存成功后删除）。
+ * 照片未满上限时追加标注图；已满时保存前先确认，并优先替换最早的旧标注图
+ * （没有旧标注图才替换正在标注的原图），被替换文件在保存成功后删除。
+ * 标注图文件名带 _annotated 标记并登记到记录 annotatedPhotos，界面显示「标注图」标识。
  * 标注失败不影响原图。
  */
+
+/** 是否标注图：文件名标记或记录 annotatedPhotos 列表命中。 */
+function isAnnotatedPhoto(record, photoPath) {
+  if (!photoPath) return false;
+  if (/_annotated\.[a-zA-Z0-9]+(\?.*)?$/.test(String(photoPath))) return true;
+  return !!(record && Array.isArray(record.annotatedPhotos) &&
+    record.annotatedPhotos.indexOf(photoPath) >= 0);
+}
+
+function photoLimit() {
+  return store.isPremium() ? config.PREMIUM_PHOTO_LIMIT : config.FREE_PHOTO_LIMIT;
+}
+
+/**
+ * 已满时决定替换哪张：优先最早的旧标注图（不是正在标注的那张），
+ * 其次正在标注的原图本身。返回 {index, path, isOldAnnotated} 或 null。
+ */
+function pickReplaceTarget(record, currentPhoto) {
+  const photos = (record && record.photos) || [];
+  for (let i = 0; i < photos.length; i += 1) {
+    if (photos[i] !== currentPhoto && isAnnotatedPhoto(record, photos[i])) {
+      return { index: i, path: photos[i], isOldAnnotated: true };
+    }
+  }
+  const idx = photos.indexOf(currentPhoto);
+  return idx >= 0 ? { index: idx, path: photos[idx], isOldAnnotated: false } : null;
+}
 Page({
   data: {
     tool: 'pen',
     strokeCount: 0,
     saving: false,
-    ready: false
+    ready: false,
+    photoCount: 0,
+    photoLimit: config.PREMIUM_PHOTO_LIMIT,
+    currentAnnotated: false,
+    replaceHint: ''
   },
   _recordId: '',
   _photoPath: '',
@@ -33,6 +66,27 @@ Page({
     if (!this._recordId || !this._photoPath) {
       wx.showToast({ title: '没有可标注的照片', icon: 'none' });
     }
+    this.refreshPhotoInfo();
+  },
+
+  /** 刷新照片数量/上限/替换提示（保存前也会再校验最新记录）。 */
+  refreshPhotoInfo() {
+    const record = this._recordId ? store.getRecordById(this._recordId) : null;
+    const photos = (record && record.photos) || [];
+    const limit = photoLimit();
+    let replaceHint = '';
+    if (record && photos.length >= limit) {
+      const target = pickReplaceTarget(record, this._photoPath);
+      replaceHint = target && target.isOldAnnotated
+        ? '照片已满 ' + limit + ' 张：保存时将先确认，并优先替换最早的旧标注图（第 ' + (target.index + 1) + ' 张），原图保留。'
+        : '照片已满 ' + limit + ' 张：保存时将先确认，并替换你正在标注的这张原图，原图将被删除。';
+    }
+    this.setData({
+      photoCount: photos.length,
+      photoLimit: limit,
+      currentAnnotated: isAnnotatedPhoto(record, this._photoPath),
+      replaceHint
+    });
   },
 
   onReady() {
@@ -212,7 +266,37 @@ Page({
       wx.showToast({ title: '记录或照片已变化，未保存标注', icon: 'none' });
       return;
     }
+    this.refreshPhotoInfo();
+    const limit = photoLimit();
+    if ((record.photos || []).length >= limit) {
+      // 已满：替换前必须确认，并说明优先替换旧标注图还是原图
+      const target = pickReplaceTarget(record, this._photoPath);
+      if (!target) {
+        wx.showToast({ title: '记录或照片已变化，未保存标注', icon: 'none' });
+        return;
+      }
+      this.setData({ saving: true });
+      wx.showModal({
+        title: '照片已满 ' + limit + ' 张',
+        content: target.isOldAnnotated
+          ? '保存标注图需要替换一张照片。将优先替换最早的旧标注图（第 ' + (target.index + 1) + ' 张），你正在标注的原图会保留。被替换的旧标注图将被删除，无法恢复。确定保存吗？'
+          : '保存标注图需要替换一张照片。当前没有可替换的旧标注图，将替换你正在标注的这张原图，原图将被删除，无法恢复。确定保存吗？',
+        confirmText: '替换并保存',
+        confirmColor: '#d64545',
+        cancelText: '取消',
+        success: (res) => {
+          if (!res.confirm) { this.setData({ saving: false }); return; }
+          this.doSave();
+        },
+        fail: () => { this.setData({ saving: false }); }
+      });
+      return;
+    }
     this.setData({ saving: true });
+    this.doSave();
+  },
+
+  doSave() {
     wx.canvasToTempFilePath({
       canvas: this._canvas,
       fileType: 'jpg',
@@ -233,26 +317,51 @@ Page({
               }
               return;
             }
+            // 给标注图文件名加 _annotated 标记，界面据此显示「标注图」标识；改名失败不阻断保存
+            let annotatedPath = annotated;
+            const marked = annotated.replace(/(\.[a-zA-Z0-9]+)(\?.*)?$/, '_annotated$1');
+            if (marked !== annotated) {
+              try {
+                wx.getFileSystemManager().renameSync(annotated, marked);
+                annotatedPath = marked;
+              } catch (e) { annotatedPath = annotated; }
+            }
             const photos = (latest.photos || []).slice();
             let replaced = null;
-            if (photos.length < config.PREMIUM_PHOTO_LIMIT) {
-              photos.push(annotated);
+            let replacedOldAnnotated = false;
+            if (photos.length < photoLimit()) {
+              photos.push(annotatedPath);
             } else {
-              const idx = photos.indexOf(this._photoPath);
-              replaced = photos[idx];
-              photos[idx] = annotated;
+              const target = pickReplaceTarget(latest, this._photoPath);
+              if (!target) {
+                photosUtil.removePhotoFiles([annotatedPath]);
+                this.setData({ saving: false });
+                wx.showToast({ title: '记录或照片已变化，未保存标注', icon: 'none' });
+                return;
+              }
+              replaced = photos[target.index];
+              replacedOldAnnotated = target.isOldAnnotated;
+              photos[target.index] = annotatedPath;
             }
             latest.photos = photos;
+            // 登记标注图路径（与文件名标记双保险），并清理已不存在的登记
+            const registry = (Array.isArray(latest.annotatedPhotos) ? latest.annotatedPhotos : [])
+              .filter((path) => photos.indexOf(path) >= 0 && path !== annotatedPath);
+            registry.push(annotatedPath);
+            latest.annotatedPhotos = registry;
             try {
               store.upsertRecord(latest);
             } catch (e) {
-              photosUtil.removePhotoFiles([annotated]);
+              photosUtil.removePhotoFiles([annotatedPath]);
               throw e;
             }
-            if (replaced && replaced !== annotated) {
+            if (replaced && replaced !== annotatedPath) {
               photosUtil.removeUnreferencedPhotoFiles([replaced], store.loadRecords());
             }
-            wx.showToast({ title: '标注已保存', icon: 'success' });
+            wx.showToast({
+              title: replaced ? (replacedOldAnnotated ? '已替换旧标注图' : '标注图已保存（已替换原图）') : '标注图已保存',
+              icon: 'success'
+            });
             this._navTimer = setTimeout(() => wx.navigateBack({ fail: () => {} }), 500);
           })
           .catch(() => {

@@ -84,14 +84,29 @@
   margin-top: 22rpx;
 }
 
-.photo-item {
+.photo-wrap {
+  position: relative;
   flex: 0 0 calc((100% - 32rpx) / 3);
   width: calc((100% - 32rpx) / 3);
   min-width: 0;
+}
+.photo-item {
+  width: 100%;
   height: 200rpx;
   border-radius: 16rpx;
   background: #eef0f5;
   display: block;
+}
+.photo-badge {
+  position: absolute;
+  left: 10rpx;
+  top: 10rpx;
+  padding: 4rpx 12rpx;
+  border-radius: 999rpx;
+  background: rgba(229, 72, 77, 0.92);
+  color: #ffffff;
+  font-size: 22rpx;
+  line-height: 1.4;
 }
 
 .history-actions {

@@ -9,24 +9,31 @@
       <view class="muted">{{record.parkingName || record.locationName || '停车位置'}}</view>
       <view class="spot-big">{{spotBig}}</view>
       <view class="vehicle-line" wx:if="{{record.vehicleName}}">{{record.vehicleName}}<text wx:if="{{record.vehiclePlateTail}}"> · 车牌尾号 {{record.vehiclePlateTail}}</text><text wx:if="{{record.vehicleColor}}"> · {{record.vehicleColor}}</text></view>
-      <view class="note-line" wx:if="{{record.note}}">{{record.note}}</view>
-      <view class="time-line">已停 {{durationText}}<text wx:if="{{feeText}}"> · 预估费用 {{feeText}}</text></view>
+      <view class="note-line" wx:if="{{record.noteText}}">{{record.noteText}}</view>
+      <view class="time-line">已停 {{durationText}}<text wx:if="{{chargeText}}"> · {{chargeText}}</text><text wx:if="{{feeText}}"> · 预估费用 {{feeText}}</text></view>
       <view class="free-line free-{{freeState}}" wx:if="{{freeText}}">{{freeText}}</view>
     </view>
 
     <view class="card direction-card" wx:if="{{distanceText || locationNote}}">
       <view class="arrow-wrap" wx:if="{{distanceText}}">
-        <view class="arrow" style="transform: rotate({{arrowDeg}}deg);">⬆</view>
+        <!-- 无罗盘数据时隐藏箭头，不显示指向正北的假方向 -->
+        <view class="arrow" wx:if="{{hasDirection}}" style="transform: rotate({{arrowDeg}}deg);">⬆</view>
         <view class="distance-text">距车约 {{distanceText}}</view>
         <view class="muted" wx:if="{{directionText}}">车在你的{{directionText}}方向{{hasDirection ? '，箭头随手机朝向转动' : ''}}</view>
+        <view class="muted" wx:if="{{compassUnavailable && !hasDirection}}">罗盘不可用，不显示方向箭头，请按距离和车位信息找车。</view>
+        <view class="muted" wx:if="{{locationAccuracyText || locationUpdatedText}}">{{locationAccuracyText}}{{locationAccuracyText && locationUpdatedText ? ' · ' : ''}}{{locationUpdatedText}}</view>
+        <view class="near-tip" wx:if="{{nearTip}}">{{nearTip}}</view>
       </view>
       <view class="muted" wx:if="{{locationNote}}">{{locationNote}}</view>
       <button class="btn-ghost reloc-btn" wx:if="{{hasLocation}}" bindtap="locate" loading="{{locating}}">重新定位</button>
     </view>
 
-    <view class="card" wx:if="{{record.photos.length}}">
+    <view class="card" wx:if="{{record.photoItems.length}}">
       <view class="card-title">现场照片</view>
-      <image wx:for="{{record.photos}}" wx:key="*this" class="big-photo" src="{{item}}" mode="aspectFill" data-url="{{item}}" bindtap="previewPhoto" />
+      <view wx:for="{{record.photoItems}}" wx:key="path" class="big-photo-wrap">
+        <image class="big-photo" src="{{item.path}}" mode="aspectFill" data-url="{{item.path}}" bindtap="previewPhoto" />
+        <view class="photo-badge" wx:if="{{item.annotated}}">标注图</view>
+      </view>
       <view class="muted">点照片可全屏查看。地下停车场请以照片里的柱子编号和标识为准。</view>
     </view>
 

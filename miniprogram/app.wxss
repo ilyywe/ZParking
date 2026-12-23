@@ -214,6 +214,13 @@ button::after {
   box-sizing: border-box;
 }
 
+.field-textarea {
+  height: auto;
+  min-height: 132rpx;
+  padding: 20rpx 22rpx;
+  line-height: 1.5;
+}
+.textarea-placeholder { line-height: 1.5; }
 .input-placeholder {
   color: #a7aebc;
   font-size: 28rpx;
