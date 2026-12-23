@@ -1,6 +1,7 @@
 .desc { margin-bottom: 20rpx; }
-.item { display: flex; align-items: center; gap: 14rpx; padding: 18rpx 0; border-bottom: 2rpx solid #eef0f5; margin-bottom: 8rpx; }
-.item-main { flex: 1 1 auto; min-width: 0; }
-.item-title { font-weight: 700; line-height: 1.35; word-break: break-word; }
-.mini-btn { flex: 0 0 auto; min-height: 68rpx; padding: 0 22rpx; font-size: 27rpx; }
+.item { display: flex; align-items: center; width: 100%; min-width: 0; box-sizing: border-box; gap: 12rpx; padding: 18rpx 0; border-bottom: 2rpx solid #eef0f5; margin-bottom: 8rpx; }
+.item-main { flex: 1 1 0; min-width: 0; overflow: hidden; }
+.item-title { font-weight: 700; line-height: 1.35; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.item-sub { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.mini-btn { flex: 0 0 108rpx; width: 108rpx; min-width: 108rpx; max-width: 108rpx; min-height: 64rpx; padding: 0; font-size: 26rpx; white-space: nowrap; }
 .save-btn { width: 100%; margin-top: 8rpx; }

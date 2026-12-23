@@ -77,16 +77,26 @@
   border-top: none;
 }
 
+.list-row > text:first-child {
+  flex: 1 1 auto;
+  min-width: 0;
+  text-align: left;
+}
+
 .list-arrow {
+  flex: 0 0 auto;
+  margin-left: auto;
   color: #b6bdca;
   font-size: 40rpx;
   font-weight: 300;
   line-height: 1;
+  text-align: right;
 }
 
 .list-row-danger {
   color: #e5484d;
 }
 
-.import-box { padding: 20rpx 0; }
+.backup-box { padding: 20rpx 0 24rpx; }
+.backup-label { margin: 28rpx 0 14rpx; font-size: 28rpx; font-weight: 600; color: #1f2733; }
 .import-input { width: 100%; min-height: 200rpx; background: #f6f7fb; border: 2rpx solid #e3e7f0; border-radius: 14rpx; padding: 20rpx; font-size: 26rpx; box-sizing: border-box; }

@@ -5,7 +5,7 @@
     <view class="item" wx:for="{{vehicles}}" wx:key="id">
       <view class="item-main">
         <view class="item-title">{{item.name}}</view>
-        <view class="muted">{{item.plateTail ? '车牌尾号 ' + item.plateTail : ''}}{{item.color ? ' · ' + item.color : ''}}</view>
+        <view class="muted item-sub">{{item.plateTail ? '车牌尾号 ' + item.plateTail : ''}}{{item.color ? ' · ' + item.color : ''}}</view>
       </view>
       <button class="btn-ghost mini-btn" data-id="{{item.id}}" bindtap="editVehicle">编辑</button>
       <button class="btn-danger mini-btn" data-id="{{item.id}}" bindtap="deleteVehicle">删除</button>
@@ -35,7 +35,7 @@
     <view class="item" wx:for="{{favorites}}" wx:key="id">
       <view class="item-main">
         <view class="item-title">{{item.name}}</view>
-        <view class="muted">{{item.floor}}{{item.area ? ' · ' + item.area : ''}}{{item.note ? ' · ' + item.note : ''}}</view>
+        <view class="muted item-sub">{{item.floor}}{{item.area ? ' · ' + item.area : ''}}{{item.note ? ' · ' + item.note : ''}}</view>
       </view>
       <button class="btn-ghost mini-btn" data-id="{{item.id}}" bindtap="editFavorite">编辑</button>
       <button class="btn-danger mini-btn" data-id="{{item.id}}" bindtap="deleteFavorite">删除</button>
