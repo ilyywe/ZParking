@@ -12,7 +12,7 @@ function decorate(r, feeSettings) {
   if (r.area) parts.push(r.area);
   if (r.spot) parts.push(r.spot + '号车位');
   const hasFeeSnapshot = r.feeSnapshot !== null && r.feeSnapshot !== undefined && r.feeSnapshot !== '' && isFinite(Number(r.feeSnapshot));
-  const fee = hasFeeSnapshot ? { fee: Number(r.feeSnapshot) } : calcFee(r.createdAt, r.endedAt || Date.now(), feeSettings);
+  const fee = hasFeeSnapshot ? { fee: Number(r.feeSnapshot) } : calcFee(r.createdAt, r.endedAt || Date.now(), store.resolveFeeSettings(r, feeSettings));
   const hasDurationSnapshot = r.durationMinutesSnapshot !== null && r.durationMinutesSnapshot !== undefined && r.durationMinutesSnapshot !== '' && isFinite(Number(r.durationMinutesSnapshot));
   return Object.assign({}, r, {
     title: r.parkingName || r.locationName || '停车记录',

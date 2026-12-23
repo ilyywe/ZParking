@@ -63,7 +63,7 @@ function endRecord(id, endedAt) {
   record.status = 'ended';
   record.endedAt = endTs;
   record.durationMinutesSnapshot = Math.max(0, Math.floor((endTs - record.createdAt) / 60000));
-  record.feeSnapshot = calcFee(record.createdAt, endTs, getFeeSettings()).fee;
+  record.feeSnapshot = calcFee(record.createdAt, endTs, resolveFeeSettings(record, getFeeSettings())).fee;
   list[idx] = record;
   saveRecords(list);
   return record;
@@ -116,6 +116,65 @@ function getFeeSettings() {
 
 function saveFeeSettings(settings) {
   wx.setStorageSync(FEE_SETTINGS_KEY, settings);
+}
+
+/**
+ * 常用停车场专属费率：favorite.feeRule = {freeMinutes, hourlyFee, capFee}，
+ * 任一字段留空（null）表示该项回退设置页全局规则。旧数据无 feeRule 时全部回退全局。
+ */
+const FEE_FIELDS = ['freeMinutes', 'hourlyFee', 'capFee'];
+
+function normalizeFeeRule(rule) {
+  const out = { freeMinutes: null, hourlyFee: null, capFee: null };
+  if (!rule || typeof rule !== 'object') return out;
+  FEE_FIELDS.forEach((field) => {
+    const v = rule[field];
+    if (v === null || v === undefined || v === '') return;
+    const n = Number(v);
+    if (!isFinite(n) || n < 0) return;
+    out[field] = field === 'freeMinutes' ? Math.floor(n) : Math.round(n * 100) / 100;
+  });
+  return out;
+}
+
+function hasFeeRule(rule) {
+  const r = normalizeFeeRule(rule);
+  return FEE_FIELDS.some((field) => r[field] !== null);
+}
+
+/** 有效费率：记录的 feeRuleSnapshot 优先，缺项回退全局规则，再缺回退默认值。 */
+function resolveFeeSettings(recordOrRule, globalSettings) {
+  const global = Object.assign({}, DEFAULT_FEE_SETTINGS, globalSettings || {});
+  let rule = null;
+  if (recordOrRule && typeof recordOrRule === 'object') {
+    rule = recordOrRule.feeRuleSnapshot || recordOrRule.feeRule || recordOrRule;
+  }
+  const own = normalizeFeeRule(rule);
+  const out = {};
+  FEE_FIELDS.forEach((field) => {
+    out[field] = own[field] !== null ? own[field] : Math.max(0, Number(global[field]) || 0);
+  });
+  return out;
+}
+
+/**
+ * 记录保存时把常用停车场费率解析为完整快照锁定在记录上，
+ * 之后改常用停车场/全局规则都不影响这条记录。无专属费率返回 null（走全局规则）。
+ */
+function bindFeeRuleSnapshot(favorite, globalSettings) {
+  if (!favorite || !hasFeeRule(favorite.feeRule)) return null;
+  return Object.assign(resolveFeeSettings(favorite.feeRule, globalSettings), {
+    favoriteId: favorite.id || '',
+    favoriteName: favorite.name || ''
+  });
+}
+
+/** 按名称精确匹配常用停车场（手动填写同名也绑定），names 可传字符串或数组。 */
+function findFavoriteByName(favorites, names) {
+  const list = (Array.isArray(names) ? names : [names])
+    .map((n) => String(n || '').trim()).filter(Boolean);
+  if (!list.length) return null;
+  return (favorites || []).find((f) => list.indexOf(String(f.name || '').trim()) >= 0) || null;
 }
 
 function loadList(key) {
@@ -175,6 +234,11 @@ module.exports = {
   isPremium,
   getFeeSettings,
   saveFeeSettings,
+  normalizeFeeRule,
+  hasFeeRule,
+  resolveFeeSettings,
+  bindFeeRuleSnapshot,
+  findFavoriteByName,
   clearAllData,
   getRecordById,
   getVehicles,

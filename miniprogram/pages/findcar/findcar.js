@@ -77,7 +77,7 @@ Page({
   refreshTime() {
     const r = this.data.record;
     if (!r) return;
-    const fee = store.getFeeSettings();
+    const fee = store.resolveFeeSettings(r, store.getFeeSettings());
     const free = freeTimeStatus(r.createdAt, Date.now(), fee.freeMinutes);
     this.setData({
       durationText: formatDuration(Date.now() - r.createdAt),

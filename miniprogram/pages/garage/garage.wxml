@@ -31,11 +31,12 @@
 
   <view class="card">
     <view class="card-title">常用停车场</view>
-    <view class="muted desc">收藏常去的停车场，记录时点一下自动带出名称、常用楼层和区域，只补车位号。</view>
+    <view class="muted desc">收藏常去的停车场，记录时点一下自动带出，只补车位号。每个停车场可绑自己的收费规则，未绑定的用全局规则。</view>
     <view class="item" wx:for="{{favorites}}" wx:key="id">
       <view class="item-main">
         <view class="item-title">{{item.name}}</view>
         <view class="muted item-sub">{{item.floor}}{{item.area ? ' · ' + item.area : ''}}{{item.note ? ' · ' + item.note : ''}}</view>
+        <view class="muted item-sub" wx:if="{{item.feeRuleText}}">{{item.feeRuleText}}</view>
       </view>
       <button class="btn-ghost mini-btn" data-id="{{item.id}}" bindtap="editFavorite">编辑</button>
       <button class="btn-danger mini-btn" data-id="{{item.id}}" bindtap="deleteFavorite">删除</button>
@@ -58,6 +59,21 @@
     <view class="field">
       <view class="field-label">备注</view>
       <input class="field-input" placeholder-class="input-placeholder" placeholder="如：靠近3号电梯" value="{{favoriteForm.note}}" data-field="note" bindinput="onFavoriteInput" maxlength="80" />
+    </view>
+    <view class="field-label">该停车场收费规则（留空用全局规则）</view>
+    <view class="field-row">
+      <view class="field">
+        <view class="field-label">免费时长（分钟）</view>
+        <input class="field-input" placeholder-class="input-placeholder" type="number" placeholder="留空用全局" value="{{favoriteForm.feeFreeMinutes}}" data-field="feeFreeMinutes" bindinput="onFavoriteInput" />
+      </view>
+      <view class="field">
+        <view class="field-label">每小时（元）</view>
+        <input class="field-input" placeholder-class="input-placeholder" type="digit" placeholder="留空用全局" value="{{favoriteForm.feeHourlyFee}}" data-field="feeHourlyFee" bindinput="onFavoriteInput" />
+      </view>
+      <view class="field">
+        <view class="field-label">封顶价（元）</view>
+        <input class="field-input" placeholder-class="input-placeholder" type="digit" placeholder="0不封顶" value="{{favoriteForm.feeCapFee}}" data-field="feeCapFee" bindinput="onFavoriteInput" />
+      </view>
     </view>
     <button class="btn-soft save-btn" bindtap="saveFavorite">{{favoriteForm.id ? '保存常用停车场修改' : '添加常用停车场'}}</button>
     <button class="btn-ghost save-btn" wx:if="{{favoriteForm.id}}" bindtap="cancelFavoriteEdit">取消编辑</button>

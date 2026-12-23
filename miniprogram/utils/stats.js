@@ -13,7 +13,15 @@ function hasSnapshot(v) {
 function recordFee(r, feeSettings) {
   if (hasSnapshot(r.feeSnapshot)) return Number(r.feeSnapshot);
   if (!r.createdAt) return 0;
-  return calcFee(r.createdAt, r.endedAt || r.createdAt, feeSettings).fee;
+  // 无费用快照的旧数据：有绑定费率快照时按快照算，缺项回退全局
+  const rule = r.feeRuleSnapshot || {};
+  const effective = Object.assign({}, feeSettings || {});
+  ['freeMinutes', 'hourlyFee', 'capFee'].forEach((field) => {
+    if (rule[field] !== null && rule[field] !== undefined && rule[field] !== '' && isFinite(Number(rule[field]))) {
+      effective[field] = Number(rule[field]);
+    }
+  });
+  return calcFee(r.createdAt, r.endedAt || r.createdAt, effective).fee;
 }
 
 function recordMinutes(r) {

@@ -2,7 +2,7 @@
   <!-- 停车费规则 -->
   <view class="card" wx:if="{{showPremiumFeatures}}">
     <view class="card-title">停车费估算规则</view>
-    <view class="muted fee-desc">按你常去停车场的收费标准填写，估算结果仅供参考，以停车场实际收费为准。</view>
+    <view class="muted fee-desc">每个停车场可绑自己的收费规则，未绑定的用全局规则。</view>
     <view class="field-row">
       <view class="field">
         <view class="field-label">免费时长（分钟）</view>

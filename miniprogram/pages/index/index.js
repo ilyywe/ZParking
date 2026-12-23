@@ -16,8 +16,10 @@ function spotTextOf(r) {
 
 function decorate(r, premium, feeSettings) {
   const hasLocation = typeof r.latitude === 'number' && typeof r.longitude === 'number';
-  const fee = calcFee(r.createdAt, Date.now(), feeSettings);
-  const free = freeTimeStatus(r.createdAt, Date.now(), feeSettings.freeMinutes);
+  // 绑定常用停车场费率的记录按保存时锁定的快照算，未绑定用全局规则
+  const effective = store.resolveFeeSettings(r, feeSettings);
+  const fee = calcFee(r.createdAt, Date.now(), effective);
+  const free = freeTimeStatus(r.createdAt, Date.now(), effective.freeMinutes);
   return Object.assign({}, r, {
     title: r.parkingName || r.locationName || '停车记录',
     spotText: spotTextOf(r),
@@ -55,7 +57,8 @@ Page({
     formVehicleId: '',
     floorOptions: ['B3', 'B2', 'B1', '1F', '2F', '3F'],
     areaOptions: ['A区', 'B区', 'C区', 'D区', 'E区', 'F区'],
-    recognizedTip: ''
+    recognizedTip: '',
+    formFavoriteId: ''
   },
 
   _timer: null,
@@ -161,6 +164,7 @@ Page({
       formPhotos: [],
       // 只有一辆车时默认选中，省一步点选
       recognizedTip: '',
+      formFavoriteId: '',
       formVehicleId: this.data.vehicles.length === 1 ? this.data.vehicles[0].id : ''
     });
   },
@@ -191,6 +195,7 @@ Page({
         : null,
       formPhotos: (r.photos || []).slice(),
       recognizedTip: '',
+      formFavoriteId: (r.feeRuleSnapshot && r.feeRuleSnapshot.favoriteId) || '',
       formVehicleId: r.vehicleId || ''
     });
   },
@@ -211,7 +216,7 @@ Page({
       area: cur.area || fav.area || '',
       note: cur.note || fav.note || ''
     });
-    const patch = { form };
+    const patch = { form, formFavoriteId: fav.id };
     if (typeof fav.latitude === 'number' && typeof fav.longitude === 'number') {
       patch.formLocation = {
         latitude: fav.latitude, longitude: fav.longitude,
@@ -230,16 +235,17 @@ Page({
     }
     const loc = this.data.formLocation;
     const existingFav = this.data.favorites.find((f) => f.name === form.parkingName.trim());
-    store.upsertFavorite({
+    // 保留已绑定的专属费率与旧定位，只更新本次表单内容
+    store.upsertFavorite(Object.assign({}, existingFav || {}, {
       id: existingFav ? existingFav.id : store.uid(),
       name: form.parkingName.trim(),
       floor: form.floor.trim(),
       area: form.area.trim(),
       note: form.note.trim(),
-      latitude: loc ? loc.latitude : null,
-      longitude: loc ? loc.longitude : null,
-      address: loc ? loc.address || '' : ''
-    });
+      latitude: loc ? loc.latitude : (existingFav ? existingFav.latitude : null),
+      longitude: loc ? loc.longitude : (existingFav ? existingFav.longitude : null),
+      address: loc ? loc.address || '' : (existingFav ? existingFav.address || '' : '')
+    }));
     this.refresh();
     wx.showToast({ title: existingFav ? '已更新常用停车场' : '已收藏为常用停车场', icon: 'success' });
   },
@@ -300,7 +306,9 @@ Page({
     });
     this.setData({
       form,
-      recognizedTip: '已识别常用停车场「' + fav.name + '」，已自动带出，补车位号即可'
+      formFavoriteId: fav.id,
+      recognizedTip: '已识别常用停车场「' + fav.name + '」，已自动带出，补车位号即可' +
+        (store.hasFeeRule(fav.feeRule) ? '，费用按该停车场规则估算' : '')
     });
   },
 
@@ -549,10 +557,28 @@ Page({
       note: form.note.trim(),
       photos: this.data.formPhotos.slice(),
       vehicleId: this.data.formVehicleId || '',
+      feeRuleSnapshot: null,
       vehicleName: '',
       vehiclePlateTail: '',
       vehicleColor: ''
     };
+    // 绑定停车费规则：选中/自动识别的常用停车场优先，手动填写同名也匹配；
+    // 保存时锁定费率快照，之后改规则不影响这条记录。无绑定则走设置页全局规则。
+    const favorites = store.getFavorites();
+    const candidateNames = [record.parkingName, record.locationName];
+    let boundFavorite = null;
+    if (this.data.formFavoriteId) {
+      const picked = favorites.find((f) => f.id === this.data.formFavoriteId);
+      if (picked && store.findFavoriteByName([picked], candidateNames)) boundFavorite = picked;
+    }
+    if (!boundFavorite) boundFavorite = store.findFavoriteByName(favorites, candidateNames);
+    record.feeRuleSnapshot = store.bindFeeRuleSnapshot(boundFavorite, store.getFeeSettings());
+    if (!record.feeRuleSnapshot && existing && existing.feeRuleSnapshot &&
+        (existing.parkingName || '') === record.parkingName) {
+      // 编辑时常用停车场已被删除：名称没变则保留原费率快照
+      record.feeRuleSnapshot = existing.feeRuleSnapshot;
+    }
+
     const vehicle = this.data.vehicles.find((v) => v.id === record.vehicleId);
     if (vehicle) {
       record.vehicleName = vehicle.name || '';

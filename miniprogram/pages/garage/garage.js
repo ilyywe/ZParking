@@ -1,17 +1,47 @@
 const store = require('../../utils/store');
 
+function emptyFavoriteForm() {
+  return { id: '', name: '', floor: '', area: '', note: '', feeFreeMinutes: '', feeHourlyFee: '', feeCapFee: '' };
+}
+
+/** 表单费率：留空=null（回退全局），填了必须是 >=0 数字，否则返回 null 表示校验失败。 */
+function parseFeeRuleForm(f) {
+  const fields = [['feeFreeMinutes', 'freeMinutes'], ['feeHourlyFee', 'hourlyFee'], ['feeCapFee', 'capFee']];
+  const rule = { freeMinutes: null, hourlyFee: null, capFee: null };
+  for (const [formField, ruleField] of fields) {
+    const raw = String(f[formField] === undefined || f[formField] === null ? '' : f[formField]).trim();
+    if (!raw) continue;
+    const n = Number(raw);
+    if (!isFinite(n) || n < 0) return null;
+    rule[ruleField] = ruleField === 'freeMinutes' ? Math.floor(n) : Math.round(n * 100) / 100;
+  }
+  return rule;
+}
+
+function feeRuleText(rule) {
+  const r = store.normalizeFeeRule(rule);
+  const parts = [];
+  if (r.freeMinutes !== null) parts.push('免费' + r.freeMinutes + '分钟');
+  if (r.hourlyFee !== null) parts.push(r.hourlyFee + '元/小时');
+  if (r.capFee !== null) parts.push(r.capFee > 0 ? '封顶' + r.capFee + '元' : '不封顶');
+  return parts.length ? '停车费：' + parts.join(' · ') : '';
+}
+
 Page({
   data: {
     vehicles: [],
     favorites: [],
     vehicleForm: { id: '', name: '', plateTail: '', color: '' },
-    favoriteForm: { id: '', name: '', floor: '', area: '', note: '' }
+    favoriteForm: { id: '', name: '', floor: '', area: '', note: '', feeFreeMinutes: '', feeHourlyFee: '', feeCapFee: '' }
   },
 
   onShow() { this.refresh(); },
 
   refresh() {
-    this.setData({ vehicles: store.getVehicles(), favorites: store.getFavorites() });
+    const favorites = store.getFavorites().map((f) => Object.assign({}, f, {
+      feeRuleText: feeRuleText(f.feeRule)
+    }));
+    this.setData({ vehicles: store.getVehicles(), favorites });
   },
 
   onVehicleInput(e) {
@@ -45,7 +75,7 @@ Page({
   },
 
   cancelFavoriteEdit() {
-    this.setData({ favoriteForm: { id: '', name: '', floor: '', area: '', note: '' } });
+    this.setData({ favoriteForm: emptyFavoriteForm() });
   },
 
   deleteVehicle(e) {
@@ -66,22 +96,33 @@ Page({
   saveFavorite() {
     const f = this.data.favoriteForm;
     if (!f.name.trim()) { wx.showToast({ title: '请填写停车场名称', icon: 'none' }); return; }
+    const feeRule = parseFeeRuleForm(f);
+    if (!feeRule) { wx.showToast({ title: '停车费规则请填数字，留空表示用全局规则', icon: 'none' }); return; }
     const existing = f.id ? this.data.favorites.find((x) => x.id === f.id) : null;
     store.upsertFavorite(Object.assign({}, existing || {}, {
       id: f.id || store.uid(),
       name: f.name.trim(),
       floor: f.floor.trim(),
       area: f.area.trim(),
-      note: f.note.trim()
+      note: f.note.trim(),
+      feeRule
     }));
-    this.setData({ favoriteForm: { id: '', name: '', floor: '', area: '', note: '' } });
+    this.setData({ favoriteForm: emptyFavoriteForm() });
     this.refresh();
     wx.showToast({ title: '常用停车场已保存', icon: 'success' });
   },
 
   editFavorite(e) {
     const v = this.data.favorites.find((x) => x.id === e.currentTarget.dataset.id);
-    if (v) this.setData({ favoriteForm: { id: v.id, name: v.name || '', floor: v.floor || '', area: v.area || '', note: v.note || '' } });
+    if (v) {
+      const rule = store.normalizeFeeRule(v.feeRule);
+      this.setData({ favoriteForm: {
+        id: v.id, name: v.name || '', floor: v.floor || '', area: v.area || '', note: v.note || '',
+        feeFreeMinutes: rule.freeMinutes === null ? '' : String(rule.freeMinutes),
+        feeHourlyFee: rule.hourlyFee === null ? '' : String(rule.hourlyFee),
+        feeCapFee: rule.capFee === null ? '' : String(rule.capFee)
+      } });
+    }
   },
 
   deleteFavorite(e) {
