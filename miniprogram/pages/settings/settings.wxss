@@ -127,3 +127,33 @@
   text-align: left;
 }
 .share-row-inner > text:first-child { margin: 0; padding: 0; text-align: left; }
+
+/* 列表行统一：与“功能与隐私说明”行完全一致 */
+.list-row,
+.share-row,
+.share-row-inner {
+  color: #1f2733;
+  font-size: 30rpx;
+  font-weight: 400;
+  line-height: 1.35;
+}
+.list-row > text:first-child,
+.share-row-inner > text:first-child,
+.feedback-row > text:first-child {
+  color: inherit;
+  font-size: 30rpx;
+  font-weight: 400;
+  line-height: 1.35;
+}
+.list-row-danger,
+.list-row-danger > text:first-child { color: #e5484d; }
+.list-arrow {
+  margin-left: auto;
+  color: #b6bdca;
+  font-size: 40rpx;
+  font-weight: 300;
+  line-height: 1;
+}
+.share-row { min-height: 96rpx; }
+.share-row-inner { min-height: 96rpx; }
+.feedback-email { color: #4f6df5; font-weight: 400; }
