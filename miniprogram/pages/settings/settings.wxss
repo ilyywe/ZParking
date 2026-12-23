@@ -99,9 +99,6 @@
   color: #e5484d;
 }
 
-.backup-box { padding: 20rpx 0 24rpx; }
-.backup-label { margin: 28rpx 0 14rpx; font-size: 28rpx; font-weight: 600; color: #1f2733; }
-.import-input { width: 100%; min-height: 200rpx; background: #f6f7fb; border: 2rpx solid #e3e7f0; border-radius: 14rpx; padding: 20rpx; font-size: 26rpx; box-sizing: border-box; }
 
 .feedback-email { margin-left: auto; color: #4f6df5; font-size: 28rpx; }
 .feedback-tip { padding: 0 0 18rpx; color: #8a93a6; font-size: 24rpx; line-height: 1.5; }
@@ -204,5 +201,15 @@
   border-radius: 14rpx;
 }
 
-.clear-fee-btn { color: #e5484d; }
-.backup-privacy { margin-top: 16rpx; }
+/* 已设置状态：输入锁定，按钮可点击解锁修改 */
+.fee-card .fee-locked-btn {
+  background: #eef0f5;
+  color: #5b6472;
+}
+.fee-lock-tip {
+  margin-top: 10rpx;
+  color: #8a93a6;
+  font-size: 24rpx;
+  line-height: 1.4;
+  text-align: center;
+}

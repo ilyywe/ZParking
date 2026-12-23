@@ -8,7 +8,8 @@
     "pages/garage/garage",
     "pages/stats/stats",
     "pages/annotate/annotate",
-    "pages/shared/shared"
+    "pages/shared/shared",
+    "pages/backup/backup"
   ],
   "window": {
     "navigationBarTitleText": "ZParking",
