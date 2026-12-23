@@ -109,17 +109,21 @@
 /* 分享按钮强制左对齐，抵消微信 button 默认居中 */
 .share-row {
   display: block !important;
+  width: 100% !important;
+  max-width: none !important;
   justify-content: flex-start !important;
   margin: 0 !important;
   padding: 0 !important;
   text-align: left !important;
+  box-sizing: border-box !important;
 }
 .share-row::after { border: none !important; }
 .share-row-inner {
   display: flex;
   align-items: center;
-  justify-content: flex-start;
+  justify-content: space-between;
   width: 100%;
+  flex: 1 1 auto;
   min-height: 96rpx;
   margin: 0;
   padding: 0;
