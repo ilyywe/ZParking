@@ -59,7 +59,9 @@ Page({
     areaOptions: ['A区', 'B区', 'C区', 'D区', 'E区', 'F区'],
     recognizedTip: '',
     formFavoriteId: '',
-    showQuickChips: true
+    showQuickChips: true,
+    // GPS 弱提示：平时隐藏，定位失败或精度较差（>50 米）时才显示
+    showGpsWarning: false
   },
 
   _timer: null,
@@ -167,6 +169,7 @@ Page({
       recognizedTip: '',
       formFavoriteId: '',
       showQuickChips: true,
+      showGpsWarning: false,
       formVehicleId: this.data.vehicles.length === 1 ? this.data.vehicles[0].id : ''
     });
   },
@@ -199,6 +202,7 @@ Page({
       recognizedTip: '',
       formFavoriteId: (r.feeRuleSnapshot && r.feeRuleSnapshot.favoriteId) || '',
       showQuickChips: !((r.feeRuleSnapshot && r.feeRuleSnapshot.favoriteId) && r.floor && r.area),
+      showGpsWarning: !!(r.hasLocation && r.accuracy > 50),
       formVehicleId: r.vehicleId || ''
     });
   },
@@ -225,7 +229,7 @@ Page({
       note: cur.note || fav.note || ''
     });
     // 楼层和区域都已带出时隐藏快捷按钮，减少占位；缺一项则保留方便补选
-    const patch = { form, formFavoriteId: fav.id, showQuickChips: !(form.floor && form.area) };
+    const patch = { form, formFavoriteId: fav.id, showQuickChips: !(form.floor && form.area), showGpsWarning: false };
     if (typeof fav.latitude === 'number' && typeof fav.longitude === 'number') {
       patch.formLocation = {
         latitude: fav.latitude, longitude: fav.longitude,
@@ -287,7 +291,7 @@ Page({
     photosUtil.removePhotoFiles(this._formAddedPhotos);
     this._formAddedPhotos = [];
     this._formOriginalPhotos = [];
-    this.setData({ formVisible: false, editingId: '' });
+    this.setData({ formVisible: false, editingId: '', showGpsWarning: false });
   },
 
   onFieldInput(e) {
@@ -381,6 +385,7 @@ Page({
       success: (res) => {
         this.setData({
           locating: false,
+          showGpsWarning: !!(res.accuracy && res.accuracy > 50),
           formLocation: {
             latitude: res.latitude,
             longitude: res.longitude,
@@ -405,7 +410,7 @@ Page({
           this._tryGetLocation(false);
           return;
         }
-        this.setData({ locating: false });
+        this.setData({ locating: false, showGpsWarning: true });
         console.error('定位失败（高精度与普通定位均失败）：', msg);
         wx.showModal({
           title: '定位失败',
@@ -429,6 +434,7 @@ Page({
         wx.chooseLocation(Object.assign(options, {
           success: (res) => {
             this.setData({
+              showGpsWarning: false,
               formLocation: {
                 latitude: res.latitude,
                 longitude: res.longitude,
@@ -456,7 +462,7 @@ Page({
   },
 
   clearFormLocation() {
-    this.setData({ formLocation: null });
+    this.setData({ formLocation: null, showGpsWarning: false });
   },
 
   addPhotos() {
@@ -619,7 +625,7 @@ Page({
     this._formOriginalPhotos = [];
     this._formAddedPhotos = [];
     this.setData(
-      { saving: false, formVisible: false, editingId: '', selectedId: record.id },
+      { saving: false, formVisible: false, editingId: '', selectedId: record.id, showGpsWarning: !!(record.accuracy && record.accuracy > 50) },
       () => this.refresh()
     );
     wx.showToast({ title: existing ? '已更新' : '停车位置已记录', icon: 'success' });
@@ -658,7 +664,7 @@ Page({
           this.refresh();
           return;
         }
-        this.setData({ selectedId: '', selected: null, formVisible: false, editingId: '' }, () => this.refresh());
+        this.setData({ selectedId: '', selected: null, formVisible: false, editingId: '', showGpsWarning: false }, () => this.refresh());
         wx.showToast({ title: '已结束，记录移入历史', icon: 'success' });
       }
     });

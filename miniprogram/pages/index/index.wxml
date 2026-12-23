@@ -1,5 +1,5 @@
 <view class="container">
-  <view class="warn-banner">
+  <view class="warn-banner" wx:if="{{showGpsWarning}}">
     地下 GPS 弱，定位可能偏差。填好楼层、区域、车位号，再拍张柱号照片最靠谱。
   </view>
 
@@ -75,7 +75,7 @@
       scale="16"
       show-location
     ></map>
-    <view class="muted map-note" wx:if="{{selected.hasLocation}}">地图标记为记录时的定位点，地下停车场请以楼层/车位号和照片为准。</view>
+    <view class="muted map-note" wx:if="{{selected.hasLocation && selected.accuracy > 50}}">地图标记为记录时的定位点，定位精度较差，地下停车场请以楼层/车位号和照片为准。</view>
     <view class="muted map-note" wx:else>这条记录没有定位信息，请按楼层、车位号和照片找车。</view>
 
     <view class="photo-grid" wx:if="{{selected.photos.length}}">
@@ -107,6 +107,7 @@
   <!-- 记录/编辑表单 -->
   <view class="card" wx:if="{{formVisible}}">
     <view class="card-title">{{editingId ? '编辑停车信息' : '记录停车位置'}}</view>
+    <view class="warn-banner" wx:if="{{showGpsWarning}}">地下 GPS 弱，定位可能偏差。填好楼层、区域、车位号，再拍张柱号照片最靠谱。</view>
 
     <view class="field" wx:if="{{favorites.length}}">
       <view class="field-label">常用停车场（一键带出）</view>
@@ -139,7 +140,7 @@
           <button class="btn-soft" bindtap="getCurrentLocation" loading="{{locating}}">获取当前位置</button>
           <button class="btn-ghost" bindtap="chooseOnMap">地图选点</button>
         </view>
-        <view class="muted field-hint">不定位也可以，只填楼层和车位号同样能找车。地下停车场定位可能不准。</view>
+        <view class="muted field-hint">不定位也可以，只填楼层和车位号同样能找车。</view>
       </view>
     </view>
 
