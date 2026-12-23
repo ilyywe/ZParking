@@ -16,10 +16,7 @@
 
   <view class="card">
     <view class="card-title">导入恢复</view>
-    <button class="btn-primary save-btn" bindtap="chooseBackupFile" loading="{{importBusy}}" disabled="{{importBusy}}">从聊天选择备份文件</button>
+    <button class="btn-soft save-btn" bindtap="chooseBackupFile" loading="{{importBusy}}" disabled="{{importBusy}}">从聊天选择备份文件</button>
     <view class="muted desc">在聊天里找到之前导出的「ZParking备份.json」即可导入。导入是整体覆盖当前数据，导入前会显示备份时间和数量对比供你确认。</view>
-    <view class="backup-label">或粘贴备份内容</view>
-    <textarea class="import-input" placeholder="把备份文件内容粘贴到这里" value="{{importText}}" bindinput="onImportInput" maxlength="-1" />
-    <button class="btn-soft save-btn" bindtap="importBackup">校验并导入粘贴内容</button>
   </view>
 </view>

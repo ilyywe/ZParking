@@ -21,7 +21,7 @@
       </view>
       <view class="detail-row" wx:if="{{item.feeText}}">
         <text class="detail-label">预估停车费</text>
-        <text class="detail-strong">{{item.feeText}}</text>
+        <text class="{{item.feeEstimated ? 'detail-strong' : 'detail-value'}}">{{item.feeText}}</text>
       </view>
       <view class="detail-row" wx:if="{{item.vehicleText}}">
         <text class="detail-label">车辆</text>
@@ -70,7 +70,7 @@
         </view>
         <view class="detail-row" wx:if="{{item.feeText}}">
           <text class="detail-label">预估停车费</text>
-          <text class="detail-strong">{{item.feeText}}</text>
+          <text class="{{item.feeEstimated ? 'detail-strong' : 'detail-value'}}">{{item.feeText}}</text>
         </view>
         <view class="detail-row" wx:if="{{item.vehicleText}}">
           <text class="detail-label">车辆</text>

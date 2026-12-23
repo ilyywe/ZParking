@@ -2,7 +2,7 @@
   <!-- 停车费规则 -->
   <view class="card fee-card" wx:if="{{showPremiumFeatures}}">
     <view class="card-title">停车费估算规则</view>
-    <view class="muted fee-desc">记录时选了收费停车场才计算；规则留空用这里填写的全局规则，不填就不算。</view>
+    <view class="muted fee-desc">收费停车场规则留空时用这里的全局规则。</view>
     <view class="field-row">
       <view class="field">
         <view class="field-label">免费时长（分钟）</view>
@@ -17,8 +17,7 @@
         <input class="field-input" placeholder-class="fee-placeholder" type="digit" placeholder="不填不封顶" value="{{feeForm.capFee}}" data-field="capFee" bindinput="onFeeInput" disabled="{{!premium || feeLocked}}" />
       </view>
     </view>
-    <view class="muted fee-desc">免费时长不填或填 0 表示无免费时长、不显示倒计时；每小时不填表示不估算停车费，填 0 表示按 ¥0 估算。</view>
-    <view class="muted fee-desc">计费口径：超出免费时长后，不足 1 小时按 1 小时计。封顶价是单次停车的总封顶——整段停车最多收这么多，不是每天封顶，跨天也只封顶一次；不填或填 0 表示不封顶。</view>
+    <view class="muted fee-desc">不填不算；超出免费时长后不足 1 小时按 1 小时计，封顶为单次总价。</view>
     <button class="btn-soft save-btn {{feeLocked ? 'fee-locked-btn' : ''}}" bindtap="onFeeButtonTap">{{feeLocked ? '已设置全局规则' : '保存规则'}}</button>
     <view class="fee-lock-tip" wx:if="{{feeLocked}}">规则已锁定，点击按钮可解锁修改。</view>
   </view>

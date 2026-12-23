@@ -111,20 +111,88 @@ function findNearbyFavorite(latitude, longitude, favorites, radius) {
   return best;
 }
 
-/** 历史搜索：按停车场/楼层/区域/车位/备注/车辆过滤，空格分词全部命中。 */
+/** Damerau 编辑距离（错字/漏字/多字/相邻换位），有界。 */
+function fuzzyDistance(a, b, limit) {
+  const la = a.length; const lb = b.length;
+  if (Math.abs(la - lb) > limit) return limit + 1;
+  const d = [];
+  for (let i = 0; i <= la; i += 1) { d.push([i]); }
+  for (let j = 1; j <= lb; j += 1) d[0].push(j);
+  for (let i = 1; i <= la; i += 1) {
+    let rowMin = d[i][0];
+    for (let j = 1; j <= lb; j += 1) {
+      const cost = a[i - 1] === b[j - 1] ? 0 : 1;
+      let v = Math.min(d[i - 1][j] + 1, d[i][j - 1] + 1, d[i - 1][j - 1] + cost);
+      if (i > 1 && j > 1 && a[i - 1] === b[j - 2] && a[i - 2] === b[j - 1]) {
+        v = Math.min(v, d[i - 2][j - 2] + 1);
+      }
+      d[i][j] = v;
+      if (v < rowMin) rowMin = v;
+    }
+    if (rowMin > limit) return limit + 1;
+  }
+  return d[la][lb];
+}
+
+/**
+ * 单词模糊命中：子串优先；含数字的词（B2、128、尾号）只精确匹配防误报；
+ * 纯文字词长 >=3 时允许错一字/漏字/相邻换位（长词 >=7 允许错两字），
+ * 以及子序列命中（中间多隔至多 2 字，如“万达广场”对“万达地下广场”）。
+ */
+function termFuzzyMatch(term, compactHay) {
+  const t = Array.from(term);
+  if (t.length < 3 || /\d/.test(term)) return false;
+  const limit = t.length >= 7 ? 2 : 1;
+  const hay = Array.from(compactHay);
+  // 滑动窗口编辑距离
+  for (let len = Math.max(2, t.length - limit); len <= t.length + limit; len += 1) {
+    for (let i = 0; i + len <= hay.length; i += 1) {
+      const win = hay.slice(i, i + len).join('');
+      if (fuzzyDistance(term, win, limit) <= limit) return true;
+    }
+  }
+  // 子序列：词的字按顺序出现，跨度不超过词长+2
+  let ti = 0; let start = -1;
+  for (let i = 0; i < hay.length && ti < t.length; i += 1) {
+    if (hay[i] === t[ti]) {
+      if (ti === 0) start = i;
+      ti += 1;
+      if (ti === t.length && i - start + 1 <= t.length + 2) return true;
+    }
+  }
+  return false;
+}
+
+/**
+ * 历史搜索：按停车场/楼层/区域/车位/备注/车辆过滤，空格分词全部命中。
+ * 子串精确命中优先排序，其次模糊容错命中（错一字/漏字/顺序小差）。
+ */
 function filterHistory(records, keyword) {
   const list = (Array.isArray(records) ? records : []).filter((r) => r && typeof r === 'object');
   const kw = String(keyword || '').trim().toLowerCase();
   if (!kw) return list.slice();
   const terms = kw.split(/\s+/).filter(Boolean);
-  return list.filter((r) => {
-    const hay = [r.parkingName, r.locationName, r.floor, r.area, r.spot,
+  const scored = [];
+  list.forEach((r, idx) => {
+    const fields = [r.parkingName, r.locationName, r.floor, r.area, r.spot,
       r.spot ? r.spot + '号车位' : '', r.spotText, r.note, r.address,
       r.vehicleName, r.vehiclePlateTail,
       r.vehiclePlateTail ? '尾号' + r.vehiclePlateTail : '', r.vehicleColor, r.createdText]
-      .filter(Boolean).join(' ').toLowerCase();
-    return terms.every((t) => hay.indexOf(t) >= 0);
+      .filter(Boolean).map((v) => String(v).toLowerCase());
+    const hay = fields.join(' ');
+    // 模糊按单字段比，避免跨字段拼接出假命中（如车位88+88号车位拼出888）
+    const compactFields = fields.map((f) =>
+      f.replace(/[\s·，,、;；:：/\\|()（）【】\[\]{}<>《》"'“”‘’_-]+/g, ''));
+    let exactCount = 0;
+    const ok = terms.every((t) => {
+      if (hay.indexOf(t) >= 0) { exactCount += 1; return true; }
+      return compactFields.some((f) => termFuzzyMatch(t, f));
+    });
+    if (ok) scored.push({ r, idx, exactCount });
   });
+  // 精确命中多的排前面，同分保持原顺序
+  scored.sort((a, b) => (b.exactCount - a.exactCount) || (a.idx - b.idx));
+  return scored.map((s) => s.r);
 }
 
 // ---- 数据备份 ----
@@ -176,13 +244,13 @@ function backupTimestamp(v) {
 function parseBackup(text) {
   const raw = String(text || '').trim();
   if (raw.length > BACKUP_LIMITS.textLength) {
-    return { ok: false, error: '备份内容过大，请确认粘贴的是 ZParking 备份' };
+    return { ok: false, error: '备份文件过大，请确认选的是 ZParking 备份文件' };
   }
   let obj;
   try {
     obj = JSON.parse(raw);
   } catch (e) {
-    return { ok: false, error: '内容不是有效的备份数据，请粘贴完整的备份文本' };
+    return { ok: false, error: '所选文件不是有效的备份数据，请确认选的是 ZParking 导出的备份文件' };
   }
   if (!obj || typeof obj !== 'object' || Array.isArray(obj) || obj.app !== BACKUP_APP) {
     return { ok: false, error: '这不是 ZParking 的备份数据' };

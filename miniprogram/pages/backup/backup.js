@@ -36,7 +36,6 @@ Page({
     historyCount: 0,
     vehicleCount: 0,
     favoriteCount: 0,
-    importText: '',
     importBusy: false
   },
   _exportBusy: false,
@@ -53,10 +52,6 @@ Page({
       vehicleCount: store.getVehicles().length,
       favoriteCount: store.getFavorites().length
     });
-  },
-
-  onImportInput(e) {
-    this.setData({ importText: e.detail.value });
   },
 
   exportBackup() {
@@ -97,22 +92,14 @@ Page({
 
 
 
-  importBackup() {
-    const text = String(this.data.importText || '').trim();
-    if (!text) {
-      wx.showToast({ title: '请先粘贴备份内容，或从聊天选择备份文件', icon: 'none', duration: 2500 });
-      return;
-    }
-    this.confirmImport(text, '粘贴的内容');
-  },
 
-  /** 从聊天选择备份文件导入（首选方式）；失败时提示改用下方粘贴兜底。 */
+  /** 从聊天选择备份文件导入。 */
   chooseBackupFile() {
     if (this._importBusy) return;
     if (typeof wx.chooseMessageFile !== 'function') {
       wx.showModal({
         title: '当前微信版本不支持选文件',
-        content: '请把备份文件内容复制后，粘贴到下方输入框再导入。',
+        content: '请升级微信到最新版本后再试。',
         showCancel: false,
         confirmText: '知道了'
       });
@@ -131,7 +118,7 @@ Page({
             const file = res && res.tempFiles && res.tempFiles[0];
             if (!file || !file.path) {
               done();
-              wx.showToast({ title: '没有选到文件，可改用下方粘贴方式导入', icon: 'none', duration: 2500 });
+              wx.showToast({ title: '没有选到文件', icon: 'none', duration: 2500 });
               return;
             }
             if (file.size && file.size > 2000000) {
@@ -155,7 +142,7 @@ Page({
                 done();
                 wx.showModal({
                   title: '读取文件失败',
-                  content: '无法读取所选文件，可把备份内容复制后粘贴到下方输入框再导入。',
+                  content: '无法读取所选文件，请确认选的是 ZParking 导出的备份文件后重试。',
                   showCancel: false,
                   confirmText: '知道了'
                 });
@@ -169,19 +156,19 @@ Page({
             if (kind === 'privacy') {
               wx.showModal({
                 title: '暂时无法从聊天选文件',
-                content: '隐私指引尚未包含「从聊天选择文件」，暂时不能用这种方式导入。请先把备份内容粘贴到下方输入框导入；指引更新生效后即可从聊天选文件。',
+                content: '隐私指引尚未包含「从聊天选择文件」，暂时不能导入。指引更新生效后即可从聊天选文件导入。',
                 showCancel: false,
                 confirmText: '知道了'
               });
             } else if (kind === 'auth') {
               wx.showModal({
                 title: '未获得文件访问权限',
-                content: '没有权限读取聊天文件，可把备份内容复制后粘贴到下方输入框再导入。',
+                content: '没有权限读取聊天文件，请在微信设置中允许后重试。',
                 showCancel: false,
                 confirmText: '知道了'
               });
             } else {
-              wx.showToast({ title: '选择文件失败，可改用下方粘贴方式导入', icon: 'none', duration: 2500 });
+              wx.showToast({ title: '选择文件失败，请重试', icon: 'none', duration: 2500 });
             }
           }
         });
@@ -191,7 +178,7 @@ Page({
         if (classifyError(err) === 'cancel') return;
         wx.showModal({
           title: '未同意隐私指引',
-          content: '未同意隐私指引，无法从聊天选择文件。可把备份内容粘贴到下方输入框导入，或同意指引后再试。',
+          content: '未同意隐私指引，无法从聊天选择文件。同意指引后再试。',
           showCancel: false,
           confirmText: '知道了'
         });
@@ -302,7 +289,6 @@ Page({
     photosUtil.removeUnreferencedPhotoFiles(oldPhotos, importedRecords);
     // 导入已回读核对数量，空记录是确认过的真实结果，可 allowEmpty 删光旧照片孤儿
     photosUtil.cleanupOrphanPhotoFiles(importedRecords, { allowEmpty: true });
-    this.setData({ importText: '' });
     this.refresh();
     wx.showToast({ title: '导入恢复成功', icon: 'success' });
   },
