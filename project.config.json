@@ -1,7 +1,7 @@
 {
-  "description": "MyParking（停车位置记录，免费广告版，纯前端）",
+  "description": "ZParking（停车位置记录，免费广告版，纯前端）",
   "appid": "wxa8b40c94dc0ff31b",
-  "projectname": "parking-location-miniprogram",
+  "projectname": "ZParking",
   "miniprogramRoot": "miniprogram/",
   "compileType": "miniprogram",
   "libVersion": "3.4.0",

@@ -21,7 +21,7 @@ function shouldShowPremiumFeatures() {
 }
 
 module.exports = {
-  APP_NAME: 'MyParking',
+  APP_NAME: 'ZParking',
 
   // 激励视频广告位 ID（当前全开放版未接入；以后切回广告解锁时填真实 ID）
   AD_UNIT_ID,
