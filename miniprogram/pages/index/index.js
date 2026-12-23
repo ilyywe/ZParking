@@ -53,7 +53,7 @@ Page({
     vehicles: [],
     favorites: [],
     formVehicleId: '',
-    floorOptions: ['B3', 'B2', 'B1', '1F', '2F', '3F', '4F', '5F'],
+    floorOptions: ['B3', 'B2', 'B1', '1F', '2F', '3F'],
     areaOptions: ['A区', 'B区', 'C区', 'D区', 'E区', 'F区'],
     recognizedTip: ''
   },
@@ -81,7 +81,7 @@ Page({
 
   startTimer() {
     this.stopTimer();
-    this._timer = setInterval(() => this.refresh(), 30000);
+    this._timer = setInterval(() => { if (!this.data.formVisible) this.refresh(); }, 30000);
   },
 
   stopTimer() {
@@ -602,36 +602,24 @@ Page({
   endParking() {
     const r = this.data.selected;
     if (!r) return;
-    const premium = this.data.premium;
     wx.showModal({
       title: '结束停车',
-      content: premium
-        ? '确认已经找到车并结束这次停车？记录会移入历史记录。'
-        : '确认已经找到车并结束这次停车？结束停车后会清除这条记录和照片。',
+      content: '确认已经找到车并结束这次停车？记录会移入历史记录。',
       confirmText: '结束停车',
       cancelText: '再想想',
       success: (res) => {
         if (!res.confirm) return;
-        if (premium) {
-          const record = store.loadRecords().find((x) => x.id === r.id);
-          if (record) {
-            record.status = 'ended';
-            record.endedAt = Date.now();
-            const feeSettings = store.getFeeSettings();
-            record.feeSnapshot = calcFee(record.createdAt, record.endedAt, feeSettings).fee;
-            record.durationMinutesSnapshot = Math.max(0, Math.floor((record.endedAt - record.createdAt) / 60000));
-            store.upsertRecord(record);
-          }
-        } else {
-          photosUtil.removePhotoFiles(r.photos || []);
-          store.deleteRecord(r.id);
+        const ended = store.endRecord(r.id);
+        if (!ended) {
+          wx.showToast({ title: '记录不存在，请刷新后重试', icon: 'none' });
+          this.refresh();
+          return;
         }
-        this.setData({ selectedId: '' }, () => this.refresh());
-        wx.showToast({ title: premium ? '已结束，记录移入历史' : '已结束停车', icon: 'success' });
+        this.setData({ selectedId: '', selected: null, formVisible: false, editingId: '' }, () => this.refresh());
+        wx.showToast({ title: '已结束，记录移入历史', icon: 'success' });
       }
     });
   },
-
   deleteRecord() {
     const r = this.data.selected;
     if (!r) return;

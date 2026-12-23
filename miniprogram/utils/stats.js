@@ -6,14 +6,18 @@ function monthKey(ts) {
   return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0');
 }
 
+function hasSnapshot(v) {
+  return v !== null && v !== undefined && v !== '' && isFinite(Number(v));
+}
+
 function recordFee(r, feeSettings) {
-  if (isFinite(Number(r.feeSnapshot))) return Number(r.feeSnapshot);
+  if (hasSnapshot(r.feeSnapshot)) return Number(r.feeSnapshot);
   if (!r.createdAt) return 0;
   return calcFee(r.createdAt, r.endedAt || r.createdAt, feeSettings).fee;
 }
 
 function recordMinutes(r) {
-  if (isFinite(Number(r.durationMinutesSnapshot))) return Number(r.durationMinutesSnapshot);
+  if (hasSnapshot(r.durationMinutesSnapshot)) return Number(r.durationMinutesSnapshot);
   if (!r.createdAt || !r.endedAt) return 0;
   return Math.max(0, Math.floor((r.endedAt - r.createdAt) / 60000));
 }

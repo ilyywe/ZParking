@@ -4,13 +4,35 @@ const { formatDateTime, formatDuration } = require('../../utils/time');
 Page({
   data: { info: null, createdText: '', durationText: '' },
 
+  _timer: null,
+
   onLoad(options) {
     const info = parseShareQuery(options);
     this.setData({
       info,
-      createdText: info.createdAt ? formatDateTime(info.createdAt) : '',
-      durationText: info.createdAt ? formatDuration(Date.now() - info.createdAt) : ''
+      createdText: info.createdAt ? formatDateTime(info.createdAt) : ''
     });
+    this.refreshDuration();
+  },
+
+  onShow() {
+    this.refreshDuration();
+    this.stopTimer();
+    this._timer = setInterval(() => this.refreshDuration(), 30000);
+  },
+
+  onHide() { this.stopTimer(); },
+  onUnload() { this.stopTimer(); },
+
+  stopTimer() {
+    if (this._timer) { clearInterval(this._timer); this._timer = null; }
+  },
+
+  refreshDuration() {
+    const info = this.data.info;
+    if (info && info.createdAt) {
+      this.setData({ durationText: formatDuration(Date.now() - info.createdAt) });
+    }
   },
 
   navigateToCar() {

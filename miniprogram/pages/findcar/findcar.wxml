@@ -10,7 +10,7 @@
       <view class="spot-big">{{spotBig}}</view>
       <view class="vehicle-line" wx:if="{{record.vehicleName}}">{{record.vehicleName}}<text wx:if="{{record.vehiclePlateTail}}"> · 车牌尾号 {{record.vehiclePlateTail}}</text><text wx:if="{{record.vehicleColor}}"> · {{record.vehicleColor}}</text></view>
       <view class="note-line" wx:if="{{record.note}}">{{record.note}}</view>
-      <view class="time-line">已停 {{durationText}}</view>
+      <view class="time-line">已停 {{durationText}}<text wx:if="{{feeText}}"> · 预估费用 {{feeText}}</text></view>
       <view class="free-line free-{{freeState}}" wx:if="{{freeText}}">{{freeText}}</view>
     </view>
 

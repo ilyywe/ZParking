@@ -1,13 +1,14 @@
 const store = require('../../utils/store');
 const geo = require('../../utils/geo');
 const { ensurePrivacyAuthorize } = require('../../utils/privacy');
-const { formatDuration, freeTimeStatus, calcFee } = require('../../utils/time');
+const { formatDuration, freeTimeStatus, calcFee, formatMoney } = require('../../utils/time');
 
 Page({
   data: {
     record: null,
     spotBig: '',
     durationText: '',
+    feeText: '',
     freeText: '',
     freeState: '',
     distanceText: '',
@@ -21,14 +22,21 @@ Page({
   _timer: null,
   _compassHandler: null,
   _targetBearing: null,
+  _recordId: '',
 
   onLoad(options) {
-    const id = options && options.id ? decodeURIComponent(options.id) : '';
-    const record = id ? store.getRecordById(id) : store.getActiveRecords()[0];
-    if (!record) {
+    this._recordId = options && options.id ? decodeURIComponent(options.id) : '';
+    this.reloadRecord();
+  },
+
+  // 每次显示/定时刷新都从本地存储重读最新记录，编辑、标注照片后立即同步
+  reloadRecord() {
+    const record = this._recordId ? store.getRecordById(this._recordId) : store.getActiveRecords()[0];
+    if (!record || record.status !== 'active') {
       this.setData({ record: null });
-      return;
+      return false;
     }
+    this._recordId = record.id;
     const parts = [];
     if (record.floor) parts.push(record.floor);
     if (record.area) parts.push(record.area);
@@ -39,11 +47,13 @@ Page({
       spotBig: parts.join(' · ') || '未填写楼层/车位号'
     });
     this.refreshTime();
+    return true;
   },
 
   onShow() {
-    this.refreshTime();
-    this._timer = setInterval(() => this.refreshTime(), 30000);
+    this.cleanup();
+    this.reloadRecord();
+    this._timer = setInterval(() => this.reloadRecord(), 30000);
     if (this.data.record && typeof this.data.record.latitude === 'number') {
       this.locate();
       this.startCompass();
@@ -71,6 +81,7 @@ Page({
     const free = freeTimeStatus(r.createdAt, Date.now(), fee.freeMinutes);
     this.setData({
       durationText: formatDuration(Date.now() - r.createdAt),
+      feeText: formatMoney(calcFee(r.createdAt, Date.now(), fee).fee),
       freeText: free.enabled ? free.text : '',
       freeState: free.state
     });
@@ -116,7 +127,7 @@ Page({
   },
 
   startCompass() {
-    if (!wx.onCompassChange || !wx.startCompass) return;
+    if (!wx.onCompassChange || !wx.startCompass || this._compassHandler) return;
     this._compassHandler = (res) => {
       if (this._targetBearing == null || !res || !isFinite(res.direction)) return;
       const rel = geo.relativeBearing(this._targetBearing, res.direction);
@@ -149,20 +160,19 @@ Page({
       cancelText: '再想想',
       success: (res) => {
         if (!res.confirm) return;
-        const record = store.loadRecords().find((x) => x.id === r.id);
-        if (record && record.status === 'active') {
-          record.status = 'ended';
-          record.endedAt = Date.now();
-          record.feeSnapshot = calcFee(record.createdAt, record.endedAt, store.getFeeSettings()).fee;
-          record.durationMinutesSnapshot = Math.max(0, Math.floor((record.endedAt - record.createdAt) / 60000));
-          store.upsertRecord(record);
+        const ended = store.endRecord(r.id);
+        if (!ended) {
+          wx.showToast({ title: '记录不存在，请刷新后重试', icon: 'none' });
+          this.reloadRecord();
+          return;
         }
+        this.cleanup();
+        this.setData({ record: null });
         wx.showToast({ title: '已结束，记录移入历史', icon: 'success' });
         setTimeout(() => wx.switchTab({ url: '/pages/index/index' }), 600);
       }
     });
   },
-
   navigateToCar() {
     const r = this.data.record;
     if (!r || typeof r.latitude !== 'number') {

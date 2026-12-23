@@ -49,6 +49,26 @@ function upsertRecord(record) {
   return record;
 }
 
+/**
+ * 结束停车：统一写入结束时间、最终时长和最终预估费用快照。
+ * 首页与一键找车页共用此入口，保证两条路径结果一致；重复结束不覆盖首次快照。
+ */
+function endRecord(id, endedAt) {
+  const list = loadRecords();
+  const idx = list.findIndex((r) => r.id === id);
+  if (idx < 0) return null;
+  const record = list[idx];
+  if (record.status === 'ended') return record;
+  const endTs = endedAt || Date.now();
+  record.status = 'ended';
+  record.endedAt = endTs;
+  record.durationMinutesSnapshot = Math.max(0, Math.floor((endTs - record.createdAt) / 60000));
+  record.feeSnapshot = calcFee(record.createdAt, endTs, getFeeSettings()).fee;
+  list[idx] = record;
+  saveRecords(list);
+  return record;
+}
+
 function deleteRecord(id) {
   saveRecords(loadRecords().filter((r) => r.id !== id));
 }
@@ -66,6 +86,7 @@ function setUnlockUntil(ts) {
 }
 
 const config = require('../config/index');
+const { calcFee } = require('./time');
 
 function isPremium() {
   // 当前全功能开放：免看视频直接使用高级功能
@@ -147,6 +168,7 @@ module.exports = {
   getActiveRecords,
   getHistoryRecords,
   upsertRecord,
+  endRecord,
   deleteRecord,
   getUnlockUntil,
   setUnlockUntil,

@@ -11,13 +11,15 @@ function decorate(r, feeSettings) {
   if (r.floor) parts.push(r.floor);
   if (r.area) parts.push(r.area);
   if (r.spot) parts.push(r.spot + '号车位');
-  const fee = isFinite(Number(r.feeSnapshot)) ? { fee: Number(r.feeSnapshot) } : calcFee(r.createdAt, r.endedAt || Date.now(), feeSettings);
+  const hasFeeSnapshot = r.feeSnapshot !== null && r.feeSnapshot !== undefined && r.feeSnapshot !== '' && isFinite(Number(r.feeSnapshot));
+  const fee = hasFeeSnapshot ? { fee: Number(r.feeSnapshot) } : calcFee(r.createdAt, r.endedAt || Date.now(), feeSettings);
+  const hasDurationSnapshot = r.durationMinutesSnapshot !== null && r.durationMinutesSnapshot !== undefined && r.durationMinutesSnapshot !== '' && isFinite(Number(r.durationMinutesSnapshot));
   return Object.assign({}, r, {
     title: r.parkingName || r.locationName || '停车记录',
     spotText: parts.join(' · '),
     createdText: formatDateTime(r.createdAt),
     endedText: formatDateTime(r.endedAt),
-    durationText: formatDuration((r.endedAt || Date.now()) - r.createdAt),
+    durationText: hasDurationSnapshot ? formatDuration(Number(r.durationMinutesSnapshot) * 60000) : formatDuration((r.endedAt || Date.now()) - r.createdAt),
     feeText: formatMoney(fee.fee),
     vehicleText: r.vehicleName ? r.vehicleName + (r.vehiclePlateTail ? ' · 车牌尾号 ' + r.vehiclePlateTail : '') + (r.vehicleColor ? ' · ' + r.vehicleColor : '') : '',
     hasLocation
