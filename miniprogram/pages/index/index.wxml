@@ -186,8 +186,6 @@
           <view class="photo-add-icon">＋</view>
           <view class="photo-add-text">拍照/选图</view>
         </view>
-          <view class="photo-add-text">看广告加照片</view>
-        </view>
       </view>
       <view class="muted field-hint">拍柱子编号、区域标识或入口方向，找车时最有用。照片只存在你的手机本地。</view>
     </view>
