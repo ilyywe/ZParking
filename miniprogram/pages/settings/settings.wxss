@@ -58,7 +58,7 @@
 .list-row {
   display: flex;
   align-items: center;
-  justify-content: space-between;
+  justify-content: flex-start;
   width: 100%;
   min-height: 96rpx;
   margin: 0;
@@ -78,8 +78,10 @@
 }
 
 .list-row > text:first-child {
-  flex: 1 1 auto;
+  flex: 0 1 auto;
   min-width: 0;
+  margin: 0;
+  padding: 0;
   text-align: left;
 }
 
