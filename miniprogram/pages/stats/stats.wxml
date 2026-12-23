@@ -2,6 +2,7 @@
   <view class="card empty" wx:if="{{!hasData}}">
     <view class="empty-title">暂无停车统计</view>
     <view>结束停车后，历史记录会汇总到这里：每月停了几次、多久、预估花了多少钱。</view>
+    <button class="btn-soft empty-btn" bindtap="goParking">去记录停车位置</button>
   </view>
   <block wx:else>
     <view class="card">

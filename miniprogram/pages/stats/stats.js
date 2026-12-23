@@ -14,5 +14,8 @@ Page({
       })),
       topPlaces: stats.topPlaces.map((p) => Object.assign({}, p, { feeText: formatMoney(p.fee) }))
     });
+  },
+  goParking() {
+    wx.switchTab({ url: '/pages/index/index' });
   }
 });

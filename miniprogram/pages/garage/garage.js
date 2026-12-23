@@ -40,6 +40,14 @@ Page({
     if (v) this.setData({ vehicleForm: { id: v.id, name: v.name || '', plateTail: v.plateTail || '', color: v.color || '' } });
   },
 
+  cancelVehicleEdit() {
+    this.setData({ vehicleForm: { id: '', name: '', plateTail: '', color: '' } });
+  },
+
+  cancelFavoriteEdit() {
+    this.setData({ favoriteForm: { id: '', name: '', floor: '', area: '', note: '' } });
+  },
+
   deleteVehicle(e) {
     const id = e.currentTarget.dataset.id;
     wx.showModal({

@@ -26,6 +26,7 @@
       </view>
     </view>
     <button class="btn-soft save-btn" bindtap="saveVehicle">{{vehicleForm.id ? '保存车辆修改' : '添加车辆'}}</button>
+    <button class="btn-ghost save-btn" wx:if="{{vehicleForm.id}}" bindtap="cancelVehicleEdit">取消编辑</button>
   </view>
 
   <view class="card">
@@ -59,5 +60,6 @@
       <input class="field-input" placeholder-class="input-placeholder" placeholder="如：靠近3号电梯" value="{{favoriteForm.note}}" data-field="note" bindinput="onFavoriteInput" maxlength="80" />
     </view>
     <button class="btn-soft save-btn" bindtap="saveFavorite">{{favoriteForm.id ? '保存常用停车场修改' : '添加常用停车场'}}</button>
+    <button class="btn-ghost save-btn" wx:if="{{favoriteForm.id}}" bindtap="cancelFavoriteEdit">取消编辑</button>
   </view>
 </view>

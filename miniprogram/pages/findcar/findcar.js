@@ -1,7 +1,7 @@
 const store = require('../../utils/store');
 const geo = require('../../utils/geo');
 const { ensurePrivacyAuthorize } = require('../../utils/privacy');
-const { formatDuration, freeTimeStatus } = require('../../utils/time');
+const { formatDuration, freeTimeStatus, calcFee } = require('../../utils/time');
 
 Page({
   data: {
@@ -15,7 +15,8 @@ Page({
     arrowDeg: 0,
     hasDirection: false,
     locating: false,
-    locationNote: ''
+    locationNote: '',
+    hasLocation: false
   },
   _timer: null,
   _compassHandler: null,
@@ -34,6 +35,7 @@ Page({
     if (record.spot) parts.push(record.spot + '号车位');
     this.setData({
       record,
+      hasLocation: typeof record.latitude === 'number' && typeof record.longitude === 'number',
       spotBig: parts.join(' · ') || '未填写楼层/车位号'
     });
     this.refreshTime();
@@ -131,6 +133,34 @@ Page({
     const url = e.currentTarget.dataset.url;
     const urls = (this.data.record && this.data.record.photos) || [];
     if (url && urls.length) wx.previewImage({ current: url, urls });
+  },
+
+  goParking() {
+    wx.switchTab({ url: '/pages/index/index' });
+  },
+
+  endParking() {
+    const r = this.data.record;
+    if (!r) return;
+    wx.showModal({
+      title: '结束停车',
+      content: '确认已经找到车并结束这次停车？记录会移入历史记录。',
+      confirmText: '结束停车',
+      cancelText: '再想想',
+      success: (res) => {
+        if (!res.confirm) return;
+        const record = store.loadRecords().find((x) => x.id === r.id);
+        if (record && record.status === 'active') {
+          record.status = 'ended';
+          record.endedAt = Date.now();
+          record.feeSnapshot = calcFee(record.createdAt, record.endedAt, store.getFeeSettings()).fee;
+          record.durationMinutesSnapshot = Math.max(0, Math.floor((record.endedAt - record.createdAt) / 60000));
+          store.upsertRecord(record);
+        }
+        wx.showToast({ title: '已结束，记录移入历史', icon: 'success' });
+        setTimeout(() => wx.switchTab({ url: '/pages/index/index' }), 600);
+      }
+    });
   },
 
   navigateToCar() {

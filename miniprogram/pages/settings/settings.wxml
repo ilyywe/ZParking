@@ -27,7 +27,6 @@
     <view class="data-row"><text>车辆</text><text class="strong">{{vehicleCount}} 辆</text></view>
     <view class="data-row"><text>常用停车场</text><text class="strong">{{favoriteCount}} 个</text></view>
     <button class="btn-soft save-btn" bindtap="goGarage">管理车辆与常用停车场</button>
-    <button class="btn-ghost save-btn" bindtap="goStats">查看停车统计</button>
   </view>
 
   <!-- 数据 -->

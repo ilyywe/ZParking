@@ -89,10 +89,6 @@ Page({
     wx.navigateTo({ url: '/pages/garage/garage' });
   },
 
-  goStats() {
-    wx.navigateTo({ url: '/pages/stats/stats' });
-  },
-
   goAbout() {
     wx.navigateTo({ url: '/pages/about/about' });
   }

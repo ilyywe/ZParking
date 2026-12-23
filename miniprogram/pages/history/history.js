@@ -27,9 +27,6 @@ Page({
   data: {
     premium: false,
     showPremiumFeatures: config.SHOW_PREMIUM_FEATURES,
-    allFeaturesOpen: config.FIRST_RELEASE_ALL_FREE,
-    testMode: config.AD_TEST_MODE,
-    unlockDays: config.UNLOCK_DAYS,
     records: []
   },
 
@@ -55,6 +52,10 @@ Page({
       title: 'ZParking：停好车记一下，找车不迷路',
       path: '/pages/index/index'
     };
+  },
+
+  goParking() {
+    wx.switchTab({ url: '/pages/index/index' });
   },
 
   goStats() {

@@ -242,3 +242,8 @@ button::after {
 .field-row .field-input {
   padding: 0 16rpx;
 }
+
+.empty-btn {
+  margin-top: 32rpx;
+  width: 100%;
+}

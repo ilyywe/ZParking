@@ -8,17 +8,14 @@
     <view class="status-head">
       <view>
         <view class="status-title">{{activeRecords.length ? '已停车' : '未停车'}}</view>
-        <view class="muted" wx:if="{{activeRecords.length}}">共 {{activeRecords.length}} 个停车记录，找车时点「导航到车旁」</view>
-        <view class="muted" wx:else>停好车后记一下位置，回来找车不迷路</view>
+        <view class="muted" wx:if="{{activeRecords.length}}">共 {{activeRecords.length}} 个停车记录，回来点「一键找车」</view>
+        <view class="muted status-desc" wx:else>停好车记一下，找车不迷路</view>
       </view>
-      <view class="status-tags">
-        <text class="tag tag-premium" wx:if="{{showPremiumFeatures && premium}}">{{allFeaturesOpen ? '高级功能已开放' : '高级功能已解锁'}}</text>
-        <text class="tag tag-warn" wx:if="{{testMode}}">开发测试模式</text>
+      <view class="status-tags" wx:if="{{testMode}}">
+        <text class="tag tag-warn">开发测试模式</text>
       </view>
     </view>
-    <button class="btn-primary big-btn" wx:if="{{!formVisible && (!activeRecords.length || premium || showPremiumFeatures)}}" bindtap="startCreate">
-      {{activeRecords.length ? '再记一个停车位置' : '记录停车位置'}}
-    </button>
+    <button class="btn-primary big-btn" wx:if="{{!formVisible && !activeRecords.length}}" bindtap="startCreate">记录停车位置</button>
   </view>
 
   <!-- 多记录切换 -->
@@ -95,19 +92,15 @@
     </view>
 
     <button class="btn-primary big-btn" bindtap="goFindCar">一键找车</button>
-    <button class="btn-soft big-btn" bindtap="navigateToCar">导航到车旁</button>
-    <button class="btn-ghost big-btn" wx:if="{{selected.photos.length}}" bindtap="goAnnotate">标注现场照片（圈柱号/画箭头）</button>
+    <view class="btn-row detail-actions" wx:if="{{selected.hasLocation || selected.photos.length}}">
+      <button class="btn-soft" wx:if="{{selected.hasLocation}}" bindtap="navigateToCar">导航到车旁</button>
+      <button class="btn-ghost" wx:if="{{selected.photos.length}}" bindtap="goAnnotate">标注照片</button>
+    </view>
     <view class="btn-row detail-actions">
       <button class="btn-ghost" bindtap="startEdit">编辑信息</button>
       <button class="btn-soft" bindtap="endParking">结束停车</button>
     </view>
     <view class="delete-link" bindtap="deleteRecord">删除这条记录</view>
-  </view>
-
-  <!-- 空状态 -->
-  <view class="card empty" wx:if="{{!activeRecords.length && !formVisible}}">
-    <view class="empty-title">还没有停车记录</view>
-    <view>停好车后点上方「记录停车位置」，填好楼层和车位号，再拍一张现场照片。</view>
   </view>
 
   <!-- 记录/编辑表单 -->
@@ -196,6 +189,5 @@
     </view>
   </view>
 
-  <button class="btn-ghost share-btn" open-type="share">分享给朋友</button>
-  <view class="muted footer-note">所有记录和照片只保存在你的手机本地，不上传服务器。换手机后记录不会自动同步。</view>
+  <button class="btn-ghost big-btn" wx:if="{{!formVisible && activeRecords.length && (premium || showPremiumFeatures)}}" bindtap="startCreate">再记一个停车位置</button>
 </view>

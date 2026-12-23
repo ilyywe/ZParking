@@ -37,9 +37,7 @@ Page({
   data: {
     premium: false,
     showPremiumFeatures: config.SHOW_PREMIUM_FEATURES,
-    allFeaturesOpen: config.FIRST_RELEASE_ALL_FREE,
     testMode: config.AD_TEST_MODE,
-    unlockDays: config.UNLOCK_DAYS,
     activeRecords: [],
     selectedId: '',
     selected: null,
@@ -149,7 +147,8 @@ Page({
       form: { parkingName: '', floor: '', area: '', spot: '', note: '' },
       formLocation: null,
       formPhotos: [],
-      formVehicleId: ''
+      // 只有一辆车时默认选中，省一步点选
+      formVehicleId: this.data.vehicles.length === 1 ? this.data.vehicles[0].id : ''
     });
   },
 
@@ -190,11 +189,13 @@ Page({
   applyFavorite(e) {
     const fav = this.data.favorites.find((f) => f.id === e.currentTarget.dataset.id);
     if (!fav) return;
-    const form = Object.assign({}, this.data.form, {
-      parkingName: fav.name || this.data.form.parkingName,
-      floor: fav.floor || this.data.form.floor,
-      area: fav.area || this.data.form.area,
-      note: fav.note || this.data.form.note
+    const cur = this.data.form;
+    const form = Object.assign({}, cur, {
+      parkingName: fav.name || cur.parkingName,
+      // 已手动填写的内容不被常用停车场覆盖
+      floor: cur.floor || fav.floor || '',
+      area: cur.area || fav.area || '',
+      note: cur.note || fav.note || ''
     });
     const patch = { form };
     if (typeof fav.latitude === 'number' && typeof fav.longitude === 'number') {
@@ -214,8 +215,9 @@ Page({
       return;
     }
     const loc = this.data.formLocation;
+    const existingFav = this.data.favorites.find((f) => f.name === form.parkingName.trim());
     store.upsertFavorite({
-      id: store.uid(),
+      id: existingFav ? existingFav.id : store.uid(),
       name: form.parkingName.trim(),
       floor: form.floor.trim(),
       area: form.area.trim(),
@@ -225,7 +227,7 @@ Page({
       address: loc ? loc.address || '' : ''
     });
     this.refresh();
-    wx.showToast({ title: '已收藏为常用停车场', icon: 'success' });
+    wx.showToast({ title: existingFav ? '已更新常用停车场' : '已收藏为常用停车场', icon: 'success' });
   },
 
   goFindCar() {
@@ -479,6 +481,7 @@ Page({
       form.floor.trim() ||
       form.area.trim() ||
       form.spot.trim() ||
+      form.note.trim() ||
       this.data.formPhotos.length > 0;
     if (!hasInfo) {
       wx.showToast({ title: '请先定位，或填写停车场/楼层/车位号', icon: 'none' });
@@ -584,7 +587,7 @@ Page({
           store.deleteRecord(r.id);
         }
         this.setData({ selectedId: '' }, () => this.refresh());
-        wx.showToast({ title: '已结束停车', icon: 'success' });
+        wx.showToast({ title: premium ? '已结束，记录移入历史' : '已结束停车', icon: 'success' });
       }
     });
   },
