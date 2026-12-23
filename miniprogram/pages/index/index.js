@@ -294,42 +294,65 @@ Page({
     ensurePrivacyAuthorize()
       .then(() => {
         this.setData({ locating: true });
-        wx.getLocation({
-          type: 'gcj02',
-          isHighAccuracy: true,
-          highAccuracyExpireTime: 4000,
-          success: (res) => {
-            this.setData({
-              locating: false,
-              formLocation: {
-                latitude: res.latitude,
-                longitude: res.longitude,
-                locationName: '',
-                address: '',
-                accuracy: res.accuracy || null
-              }
-            });
-            wx.showToast({ title: '已获取当前位置', icon: 'success' });
-          },
-          fail: (err) => {
-            this.setData({ locating: false });
-            const msg = (err && err.errMsg) || '';
-            if (msg.indexOf('auth') >= 0 || msg.indexOf('authorize') >= 0 || msg.indexOf('permission') >= 0) {
-              this.guideLocationAuth();
-            } else {
-              wx.showModal({
-                title: '定位失败',
-                content: '地下停车场信号弱时定位容易失败或偏差较大。可以改用「地图选点」，或直接手动填写楼层、区域和车位号并拍照记录。',
-                showCancel: false,
-                confirmText: '知道了'
-              });
-            }
+        this._tryGetLocation(true);
+      })
+      .catch((err) => {
+        const msg = (err && err.errMsg) || '';
+        wx.showModal({
+          title: '需要同意隐私指引',
+          content: '同意隐私指引后才能定位。' + (msg ? '\n（错误信息：' + msg + '）' : ''),
+          showCancel: false,
+          confirmText: '知道了'
+        });
+      });
+  },
+
+  // 先高精度定位；失败后自动重试一次普通定位（地下/室内高精度易超时）。
+  // 授权类错误不重试，直接走授权引导；两次都失败时弹窗附真实 errMsg 便于排查。
+  _tryGetLocation(highAccuracy) {
+    const options = { type: 'gcj02' };
+    if (highAccuracy) {
+      options.isHighAccuracy = true;
+      options.highAccuracyExpireTime = 4000;
+    }
+    wx.getLocation(Object.assign(options, {
+      success: (res) => {
+        this.setData({
+          locating: false,
+          formLocation: {
+            latitude: res.latitude,
+            longitude: res.longitude,
+            locationName: '',
+            address: '',
+            accuracy: res.accuracy || null
           }
         });
-      })
-      .catch(() => {
-        wx.showToast({ title: '需要同意隐私指引后才能定位', icon: 'none' });
-      });
+        wx.showToast({ title: '已获取当前位置', icon: 'success' });
+      },
+      fail: (err) => {
+        const msg = (err && err.errMsg) || '';
+        const isAuthError = msg.indexOf('auth') >= 0 || msg.indexOf('authorize') >= 0 || msg.indexOf('permission') >= 0;
+        if (isAuthError) {
+          this.setData({ locating: false });
+          this.guideLocationAuth();
+          return;
+        }
+        if (highAccuracy) {
+          console.warn('高精度定位失败，自动重试普通定位：', msg);
+          this._tryGetLocation(false);
+          return;
+        }
+        this.setData({ locating: false });
+        console.error('定位失败（高精度与普通定位均失败）：', msg);
+        wx.showModal({
+          title: '定位失败',
+          content: '地下停车场信号弱时定位容易失败或偏差较大。可以改用「地图选点」，或直接手动填写楼层、区域和车位号并拍照记录。' +
+            (msg ? '\n（错误信息：' + msg + '）' : ''),
+          showCancel: false,
+          confirmText: '知道了'
+        });
+      }
+    }));
   },
 
   chooseOnMap() {

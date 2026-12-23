@@ -92,16 +92,24 @@ Page({
               locationNote: '距离为直线距离，地下停车场定位可能偏差，请以楼层、车位号和照片为准。'
             });
           },
-          fail: () => {
+          fail: (err) => {
+            const msg = (err && err.errMsg) || '';
+            console.error('找车页定位失败：', msg);
             this.setData({
               locating: false,
-              locationNote: '暂时获取不到你的位置，请按上方楼层、车位号和照片找车，或点下方按钮打开地图。'
+              locationNote: '暂时获取不到你的位置，请按上方楼层、车位号和照片找车，或点下方按钮打开地图。' +
+                (msg ? '（错误信息：' + msg + '）' : '')
             });
           }
         });
       })
-      .catch(() => {
-        this.setData({ locationNote: '未同意隐私指引，无法定位；请按上方楼层、车位号和照片找车。' });
+      .catch((err) => {
+        const msg = (err && err.errMsg) || '';
+        console.error('找车页隐私授权失败：', msg);
+        this.setData({
+          locationNote: '未同意隐私指引，无法定位；请按上方楼层、车位号和照片找车。' +
+            (msg ? '（错误信息：' + msg + '）' : '')
+        });
       });
   },
 
