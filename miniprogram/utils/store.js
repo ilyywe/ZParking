@@ -152,8 +152,33 @@ function getFeeSettings() {
   return Object.assign({}, DEFAULT_FEE_SETTINGS);
 }
 
+/** 只返回用户实际保存过的费率项；未保存项不回填默认值，输入框保持空白占位。 */
+function getSavedFeeSettings() {
+  const out = {};
+  try {
+    const saved = wx.getStorageSync(FEE_SETTINGS_KEY);
+    if (saved && typeof saved === 'object' && !Array.isArray(saved)) {
+      ['freeMinutes','hourlyFee','capFee'].forEach((k) => {
+        const n = Number(saved[k]);
+        if (saved[k] != null && saved[k] !== '' && isFinite(n) && n >= 0) {
+          out[k] = k === 'freeMinutes' ? Math.floor(n) : Math.round(n * 100) / 100;
+        }
+      });
+    }
+  } catch (e) {}
+  return out;
+}
+
 function saveFeeSettings(settings) {
-  wx.setStorageSync(FEE_SETTINGS_KEY, settings);
+  const out = {};
+  ['freeMinutes','hourlyFee','capFee'].forEach((k) => {
+    const v = settings ? settings[k] : null;
+    if (v === null || v === undefined || v === '') return;
+    const n = Number(v);
+    if (!isFinite(n) || n < 0) return;
+    out[k] = k === 'freeMinutes' ? Math.floor(n) : Math.round(n * 100) / 100;
+  });
+  wx.setStorageSync(FEE_SETTINGS_KEY, out);
 }
 
 /**
@@ -278,6 +303,7 @@ module.exports = {
   setUnlockUntil,
   isPremium,
   getFeeSettings,
+  getSavedFeeSettings,
   saveFeeSettings,
   normalizeFeeRule,
   hasFeeRule,

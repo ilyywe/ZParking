@@ -8,7 +8,7 @@ Page({
   data: {
     premium: false,
     showPremiumFeatures: config.SHOW_PREMIUM_FEATURES,
-    feeForm: { freeMinutes: '30', hourlyFee: '5', capFee: '50' },
+    feeForm: { freeMinutes: '', hourlyFee: '', capFee: '' },
     activeCount: 0,
     historyCount: 0,
     vehicleCount: 0,
@@ -28,14 +28,14 @@ Page({
   refresh() {
     const showPremiumFeatures = config.SHOW_PREMIUM_FEATURES;
     const premium = showPremiumFeatures && store.isPremium();
-    const fee = store.getFeeSettings();
+    const fee = store.getSavedFeeSettings();
     this.setData({
       premium,
       showPremiumFeatures,
       feeForm: this.data.feeDirty ? this.data.feeForm : {
-        freeMinutes: String(fee.freeMinutes),
-        hourlyFee: String(fee.hourlyFee),
-        capFee: String(fee.capFee)
+        freeMinutes: fee.freeMinutes == null ? '' : String(fee.freeMinutes),
+        hourlyFee: fee.hourlyFee == null ? '' : String(fee.hourlyFee),
+        capFee: fee.capFee == null ? '' : String(fee.capFee)
       },
       activeCount: store.getActiveRecords().length,
       historyCount: store.getHistoryRecords().length,
@@ -68,15 +68,17 @@ Page({
     }
     const f = this.data.feeForm;
     const raw = [f.freeMinutes, f.hourlyFee, f.capFee].map((v) => String(v == null ? '' : v).trim());
-    const nums = raw.map(Number);
-    if (raw.some((v) => v === '') || nums.some((n) => !isFinite(n) || n < 0 || n > 100000)) {
-      wx.showToast({ title: '规则请填完整数字（封顶填0表示不封顶）', icon: 'none' });
+    const nums = raw.map((v) => (v === '' ? null : Number(v)));
+    if (nums.some((n) => n !== null && (!isFinite(n) || n < 0 || n > 100000))) {
+      wx.showToast({ title: '规则请填数字，留空按默认（封顶填0表示不封顶）', icon: 'none' });
       return;
     }
-    const freeMinutes = Math.floor(nums[0]);
-    const hourlyFee = Math.round(nums[1] * 100) / 100;
-    const capFee = Math.round(nums[2] * 100) / 100;
-    try { store.saveFeeSettings({ freeMinutes, hourlyFee, capFee }); }
+    // 留空不保存该项，计算时按默认 30/5/50；输入框保持空白只显示占位提示
+    const settings = {};
+    if (nums[0] !== null) settings.freeMinutes = Math.floor(nums[0]);
+    if (nums[1] !== null) settings.hourlyFee = Math.round(nums[1] * 100) / 100;
+    if (nums[2] !== null) settings.capFee = Math.round(nums[2] * 100) / 100;
+    try { store.saveFeeSettings(settings); }
     catch (e) { wx.showToast({ title: '保存失败，请重试', icon: 'none' }); return; }
     this.setData({ feeDirty: false });
     this.refresh();
@@ -115,7 +117,7 @@ Page({
       records: store.loadRecords(),
       vehicles: store.getVehicles(),
       favorites: store.getFavorites(),
-      feeSettings: store.getFeeSettings()
+      feeSettings: store.getSavedFeeSettings()
     });
     const text = JSON.stringify(backup, null, 2);
     const filePath = wx.env.USER_DATA_PATH + '/zparking-backup.json';
@@ -170,13 +172,13 @@ Page({
         if (!res.confirm) return;
         const old = {
           records: store.loadRecords(), vehicles: store.getVehicles(),
-          favorites: store.getFavorites(), feeSettings: store.getFeeSettings()
+          favorites: store.getFavorites(), feeSettings: store.getSavedFeeSettings()
         };
         try {
           store.saveRecords(d.records);
           store.saveVehicles(d.vehicles);
           store.saveFavorites(d.favorites);
-          if (d.feeSettings && Object.keys(d.feeSettings).length) store.saveFeeSettings(d.feeSettings);
+          store.saveFeeSettings(d.feeSettings || {});
         } catch (e) {
           try {
             store.saveRecords(old.records); store.saveVehicles(old.vehicles);

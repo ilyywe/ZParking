@@ -64,15 +64,15 @@
     <view class="field-row">
       <view class="field">
         <view class="field-label">免费时长（分钟）</view>
-        <input class="field-input" placeholder-class="input-placeholder" type="number" placeholder="留空用全局" value="{{favoriteForm.feeFreeMinutes}}" data-field="feeFreeMinutes" bindinput="onFavoriteInput" />
+        <input class="field-input" placeholder-class="input-placeholder" type="number" placeholder="如：30" value="{{favoriteForm.feeFreeMinutes}}" data-field="feeFreeMinutes" bindinput="onFavoriteInput" />
       </view>
       <view class="field">
         <view class="field-label">每小时（元）</view>
-        <input class="field-input" placeholder-class="input-placeholder" type="digit" placeholder="留空用全局" value="{{favoriteForm.feeHourlyFee}}" data-field="feeHourlyFee" bindinput="onFavoriteInput" />
+        <input class="field-input" placeholder-class="input-placeholder" type="digit" placeholder="如：5" value="{{favoriteForm.feeHourlyFee}}" data-field="feeHourlyFee" bindinput="onFavoriteInput" />
       </view>
       <view class="field">
         <view class="field-label">封顶价（元）</view>
-        <input class="field-input" placeholder-class="input-placeholder" type="digit" placeholder="0不封顶" value="{{favoriteForm.feeCapFee}}" data-field="feeCapFee" bindinput="onFavoriteInput" />
+        <input class="field-input" placeholder-class="input-placeholder" type="digit" placeholder="如：50" value="{{favoriteForm.feeCapFee}}" data-field="feeCapFee" bindinput="onFavoriteInput" />
       </view>
     </view>
     <button class="btn-soft save-btn" bindtap="saveFavorite">{{favoriteForm.id ? '保存常用停车场修改' : '添加常用停车场'}}</button>
