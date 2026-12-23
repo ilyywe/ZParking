@@ -35,7 +35,7 @@ Page({
       feeForm: this.data.feeDirty ? this.data.feeForm : {
         freeMinutes: fee.freeMinutes == null ? '' : String(fee.freeMinutes),
         hourlyFee: fee.hourlyFee == null ? '' : String(fee.hourlyFee),
-        capFee: fee.capFee == null ? '' : String(fee.capFee)
+        capFee: !fee.capFee ? '' : String(fee.capFee)
       },
       activeCount: store.getActiveRecords().length,
       historyCount: store.getHistoryRecords().length,
@@ -70,14 +70,14 @@ Page({
     const raw = [f.freeMinutes, f.hourlyFee, f.capFee].map((v) => String(v == null ? '' : v).trim());
     const nums = raw.map((v) => (v === '' ? null : Number(v)));
     if (nums.some((n) => n !== null && (!isFinite(n) || n < 0 || n > 100000))) {
-      wx.showToast({ title: '规则请填数字，留空按默认（封顶填0表示不封顶）', icon: 'none' });
+      wx.showToast({ title: '规则请填数字（封顶不填表示不封顶）', icon: 'none' });
       return;
     }
-    // 留空不保存该项，计算时按默认 30/5/50；输入框保持空白只显示占位提示
+    // 免费时长/每小时留空按默认 30/5；封顶价留空保存为 0，表示不封顶
     const settings = {};
     if (nums[0] !== null) settings.freeMinutes = Math.floor(nums[0]);
     if (nums[1] !== null) settings.hourlyFee = Math.round(nums[1] * 100) / 100;
-    if (nums[2] !== null) settings.capFee = Math.round(nums[2] * 100) / 100;
+    settings.capFee = nums[2] === null ? 0 : Math.round(nums[2] * 100) / 100;
     try { store.saveFeeSettings(settings); }
     catch (e) { wx.showToast({ title: '保存失败，请重试', icon: 'none' }); return; }
     this.setData({ feeDirty: false });

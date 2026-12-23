@@ -130,7 +130,7 @@ function isPremium() {
 const DEFAULT_FEE_SETTINGS = {
   freeMinutes: 30, // 免费时长（分钟）
   hourlyFee: 5, // 每小时费用（元）
-  capFee: 50 // 封顶价（元），0 表示不封顶
+  capFee: 0 // 封顶价（元），不填/0 表示不封顶
 };
 
 function getFeeSettings() {

@@ -72,7 +72,7 @@
       </view>
       <view class="field">
         <view class="field-label">封顶价（元）</view>
-        <input class="field-input" placeholder-class="input-placeholder" type="digit" placeholder="如：50" value="{{favoriteForm.feeCapFee}}" data-field="feeCapFee" bindinput="onFavoriteInput" />
+        <input class="field-input" placeholder-class="input-placeholder" type="digit" placeholder="不填用全局" value="{{favoriteForm.feeCapFee}}" data-field="feeCapFee" bindinput="onFavoriteInput" />
       </view>
     </view>
     <button class="btn-soft save-btn" bindtap="saveFavorite">{{favoriteForm.id ? '保存常用停车场修改' : '添加常用停车场'}}</button>

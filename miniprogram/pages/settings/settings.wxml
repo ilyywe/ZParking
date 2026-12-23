@@ -14,10 +14,10 @@
       </view>
       <view class="field">
         <view class="field-label">封顶价（元）</view>
-        <input class="field-input" placeholder-class="input-placeholder" type="digit" placeholder="如：50" value="{{feeForm.capFee}}" data-field="capFee" bindinput="onFeeInput" disabled="{{!premium}}" />
+        <input class="field-input" placeholder-class="input-placeholder" type="digit" placeholder="不填不封顶" value="{{feeForm.capFee}}" data-field="capFee" bindinput="onFeeInput" disabled="{{!premium}}" />
       </view>
     </view>
-    <view class="muted fee-desc">封顶价填 0 表示不封顶；超出免费时长后按小时向上取整计费。</view>
+    <view class="muted fee-desc">封顶价不填表示不封顶；超出免费时长后按小时向上取整计费。</view>
     <button class="btn-soft save-btn" bindtap="saveFeeSettings">保存规则</button>
   </view>
 
