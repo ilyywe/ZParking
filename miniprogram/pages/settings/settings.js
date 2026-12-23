@@ -2,6 +2,7 @@ const config = require('../../config/index');
 const store = require('../../utils/store');
 const ad = require('../../utils/ad');
 const photosUtil = require('../../utils/photos');
+const { buildBackup, parseBackup } = require('../../utils/features');
 
 Page({
   data: {
@@ -11,7 +12,9 @@ Page({
     activeCount: 0,
     historyCount: 0,
     vehicleCount: 0,
-    favoriteCount: 0
+    favoriteCount: 0,
+    importText: '',
+    showImport: false
   },
 
   onShow() {
@@ -81,6 +84,66 @@ Page({
         records.forEach((r) => photosUtil.removePhotoFiles(r.photos || []));
         this.refresh();
         wx.showToast({ title: '已清除', icon: 'success' });
+      }
+    });
+  },
+
+  exportBackup() {
+    const backup = buildBackup({
+      records: store.loadRecords(),
+      vehicles: store.getVehicles(),
+      favorites: store.getFavorites(),
+      feeSettings: store.getFeeSettings()
+    });
+    const text = JSON.stringify(backup, null, 2);
+    const filePath = wx.env.USER_DATA_PATH + '/zparking-backup.json';
+    try {
+      wx.getFileSystemManager().writeFileSync(filePath, text, 'utf8');
+    } catch (e) {
+      wx.showToast({ title: '备份文件生成失败', icon: 'none' });
+      return;
+    }
+    if (wx.shareFileMessage) {
+      wx.shareFileMessage({
+        filePath,
+        fileName: 'ZParking备份.json',
+        fail: () => wx.showToast({ title: '已生成备份，可重新导出分享', icon: 'none' })
+      });
+    } else {
+      wx.showToast({ title: '当前微信版本不支持分享文件', icon: 'none' });
+    }
+  },
+
+  toggleImport() {
+    this.setData({ showImport: !this.data.showImport });
+  },
+
+  onImportInput(e) {
+    this.setData({ importText: e.detail.value });
+  },
+
+  importBackup() {
+    const result = parseBackup(this.data.importText);
+    if (!result.ok) {
+      wx.showModal({ title: '导入失败', content: result.error, showCancel: false, confirmText: '知道了' });
+      return;
+    }
+    const d = result.data;
+    wx.showModal({
+      title: '确认导入恢复',
+      content: '将用备份覆盖当前全部数据：' + d.records.length + ' 条记录、' + d.vehicles.length + ' 辆车、' + d.favorites.length + ' 个常用停车场。照片不在备份内，导入后记录不带照片。确定导入吗？',
+      confirmText: '确认导入',
+      cancelText: '取消',
+      success: (res) => {
+        if (!res.confirm) return;
+        store.loadRecords().forEach((r) => photosUtil.removePhotoFiles(r.photos || []));
+        store.saveRecords(d.records);
+        store.saveVehicles(d.vehicles);
+        store.saveFavorites(d.favorites);
+        if (d.feeSettings && Object.keys(d.feeSettings).length) store.saveFeeSettings(d.feeSettings);
+        this.setData({ importText: '', showImport: false });
+        this.refresh();
+        wx.showToast({ title: '导入恢复成功', icon: 'success' });
       }
     });
   },

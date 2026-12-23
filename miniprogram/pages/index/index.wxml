@@ -98,6 +98,7 @@
     </view>
     <view class="btn-row detail-actions">
       <button class="btn-ghost" bindtap="startEdit">编辑信息</button>
+      <button class="btn-ghost" open-type="share">分享给家人</button>
       <button class="btn-soft" bindtap="endParking">结束停车</button>
     </view>
     <view class="delete-link" bindtap="deleteRecord">删除这条记录</view>
@@ -159,6 +160,20 @@
       <view class="field">
         <view class="field-label">车位号</view>
         <input class="field-input" placeholder-class="input-placeholder" placeholder="如：128" value="{{form.spot}}" data-field="spot" bindinput="onFieldInput" maxlength="12" />
+      </view>
+    </view>
+
+    <view class="recognized-tip" wx:if="{{recognizedTip}}">{{recognizedTip}}</view>
+    <view class="field">
+      <view class="field-label">楼层快捷</view>
+      <view class="chip-row">
+        <view wx:for="{{floorOptions}}" wx:key="*this" class="chip chip-sm {{form.floor === item ? 'chip-active' : ''}}" data-field="floor" data-value="{{item}}" bindtap="pickChip">{{item}}</view>
+      </view>
+    </view>
+    <view class="field">
+      <view class="field-label">区域快捷</view>
+      <view class="chip-row">
+        <view wx:for="{{areaOptions}}" wx:key="*this" class="chip chip-sm {{form.area === item ? 'chip-active' : ''}}" data-field="area" data-value="{{item}}" bindtap="pickChip">{{item}}</view>
       </view>
     </view>
 

@@ -3,6 +3,7 @@ const store = require('../../utils/store');
 const ad = require('../../utils/ad');
 const photosUtil = require('../../utils/photos');
 const { formatDateTime, formatDuration, calcFee, formatMoney } = require('../../utils/time');
+const { filterHistory } = require('../../utils/features');
 
 function decorate(r, feeSettings) {
   const hasLocation = typeof r.latitude === 'number' && typeof r.longitude === 'number';
@@ -27,7 +28,9 @@ Page({
   data: {
     premium: false,
     showPremiumFeatures: config.SHOW_PREMIUM_FEATURES,
-    records: []
+    records: [],
+    allRecords: [],
+    keyword: ''
   },
 
   onShow() {
@@ -38,12 +41,14 @@ Page({
     const showPremiumFeatures = config.SHOW_PREMIUM_FEATURES;
     const premium = showPremiumFeatures && store.isPremium();
     const feeSettings = store.getFeeSettings();
+    const allRecords = premium
+      ? store.getHistoryRecords().map((r) => decorate(r, feeSettings))
+      : [];
     this.setData({
       premium,
       showPremiumFeatures,
-      records: premium
-        ? store.getHistoryRecords().map((r) => decorate(r, feeSettings))
-        : []
+      allRecords,
+      records: filterHistory(allRecords, this.data.keyword)
     });
   },
 
@@ -52,6 +57,15 @@ Page({
       title: 'ZParking：停好车记一下，找车不迷路',
       path: '/pages/index/index'
     };
+  },
+
+  onSearchInput(e) {
+    const keyword = e.detail.value;
+    this.setData({ keyword, records: filterHistory(this.data.allRecords, keyword) });
+  },
+
+  clearSearch() {
+    this.setData({ keyword: '', records: this.data.allRecords });
   },
 
   goParking() {
@@ -114,16 +128,16 @@ Page({
   },
 
   clearAll() {
-    if (!this.data.records.length) return;
+    if (!this.data.allRecords.length) return;
     wx.showModal({
       title: '清空历史记录',
-      content: '将删除全部 ' + this.data.records.length + ' 条历史记录和照片，无法恢复，确定清空吗？',
+      content: '将删除全部 ' + this.data.allRecords.length + ' 条历史记录和照片，无法恢复，确定清空吗？',
       confirmText: '清空',
       confirmColor: '#d64545',
       cancelText: '取消',
       success: (res) => {
         if (!res.confirm) return;
-        this.data.records.forEach((r) => {
+        this.data.allRecords.forEach((r) => {
           photosUtil.removePhotoFiles(r.photos || []);
           store.deleteRecord(r.id);
         });

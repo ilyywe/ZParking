@@ -2,6 +2,8 @@ const config = require('../../config/index');
 
 Page({
   data: {
+    appName: config.APP_NAME,
+    appVersion: config.APP_VERSION,
     showPremiumFeatures: config.SHOW_PREMIUM_FEATURES
   },
 

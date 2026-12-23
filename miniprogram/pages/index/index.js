@@ -4,6 +4,7 @@ const ad = require('../../utils/ad');
 const photosUtil = require('../../utils/photos');
 const { ensurePrivacyAuthorize } = require('../../utils/privacy');
 const { formatDateTime, formatDuration, calcFee, formatMoney, freeTimeStatus } = require('../../utils/time');
+const { buildShareQuery, findNearbyFavorite } = require('../../utils/features');
 
 function spotTextOf(r) {
   const parts = [];
@@ -51,7 +52,10 @@ Page({
     saving: false,
     vehicles: [],
     favorites: [],
-    formVehicleId: ''
+    formVehicleId: '',
+    floorOptions: ['B3', 'B2', 'B1', '1F', '2F', '3F', '4F', '5F'],
+    areaOptions: ['A区', 'B区', 'C区', 'D区', 'E区', 'F区'],
+    recognizedTip: ''
   },
 
   _timer: null,
@@ -109,7 +113,15 @@ Page({
     });
   },
 
-  onShareAppMessage() {
+  onShareAppMessage(options) {
+    // 从记录卡片点「分享给家人」时，带上这条停车位置（不带本地照片）
+    if (options && options.from === 'button' && this.data.selected) {
+      const r = this.data.selected;
+      return {
+        title: '停车位置：' + r.title + (r.spotText ? ' ' + r.spotText : ''),
+        path: '/pages/shared/shared?' + buildShareQuery(r)
+      };
+    }
     return {
       title: 'ZParking：停好车记一下，找车不迷路',
       path: '/pages/index/index'
@@ -148,6 +160,7 @@ Page({
       formLocation: null,
       formPhotos: [],
       // 只有一辆车时默认选中，省一步点选
+      recognizedTip: '',
       formVehicleId: this.data.vehicles.length === 1 ? this.data.vehicles[0].id : ''
     });
   },
@@ -177,6 +190,7 @@ Page({
           }
         : null,
       formPhotos: (r.photos || []).slice(),
+      recognizedTip: '',
       formVehicleId: r.vehicleId || ''
     });
   },
@@ -266,6 +280,30 @@ Page({
     this.setData({ ['form.' + field]: e.detail.value });
   },
 
+  pickChip(e) {
+    const field = e.currentTarget.dataset.field;
+    const value = e.currentTarget.dataset.value;
+    this.setData({ ['form.' + field]: this.data.form[field] === value ? '' : value });
+  },
+
+  // 定位成功后自动识别附近的常用停车场，只补空字段，不覆盖手填内容
+  autoRecognizeFavorite(latitude, longitude) {
+    const hit = findNearbyFavorite(latitude, longitude, store.getFavorites());
+    if (!hit) return;
+    const fav = hit.favorite;
+    const cur = this.data.form;
+    const form = Object.assign({}, cur, {
+      parkingName: cur.parkingName || fav.name || '',
+      floor: cur.floor || fav.floor || '',
+      area: cur.area || fav.area || '',
+      note: cur.note || fav.note || ''
+    });
+    this.setData({
+      form,
+      recognizedTip: '已识别常用停车场「' + fav.name + '」，已自动带出，补车位号即可'
+    });
+  },
+
   guideLocationAuth() {
     wx.showModal({
       title: '需要定位权限',
@@ -325,6 +363,7 @@ Page({
             accuracy: res.accuracy || null
           }
         });
+        this.autoRecognizeFavorite(res.latitude, res.longitude);
         wx.showToast({ title: '已获取当前位置', icon: 'success' });
       },
       fail: (err) => {
@@ -373,6 +412,7 @@ Page({
                 accuracy: null
               }
             });
+            this.autoRecognizeFavorite(res.latitude, res.longitude);
           },
           fail: (err) => {
             const msg = (err && err.errMsg) || '';

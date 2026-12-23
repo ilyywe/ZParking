@@ -40,7 +40,15 @@
       <text>历史记录</text>
       <text class="strong">{{historyCount}} 条</text>
     </view>
-    <view class="muted fee-desc">所有记录和照片只保存在你的手机本地，不上传服务器。换手机、删除小程序或清除数据后，记录不会恢复。</view>
+    <view class="muted fee-desc">所有记录和照片只保存在你的手机本地，不上传服务器。换手机前可先导出备份，到新手机导入恢复；照片只在本机，备份不含照片。</view>
+    <view class="btn-row backup-actions">
+      <button class="btn-soft" bindtap="exportBackup">导出备份</button>
+      <button class="btn-ghost" bindtap="toggleImport">导入恢复</button>
+    </view>
+    <view wx:if="{{showImport}}" class="import-box">
+      <textarea class="import-input" placeholder="把备份文件内容粘贴到这里" value="{{importText}}" bindinput="onImportInput" maxlength="-1" />
+      <button class="btn-primary save-btn" bindtap="importBackup">校验并导入</button>
+    </view>
     <button class="btn-danger save-btn" bindtap="clearAllData">清除全部本地数据</button>
   </view>
 

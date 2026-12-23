@@ -1,0 +1,40 @@
+<view class="container">
+  <view class="card">
+    <view class="shared-tag">家人分享的停车位置</view>
+    <view class="detail-title">{{info.parkingName || '停车位置'}}</view>
+    <view class="detail-spot" wx:if="{{info.spotText}}">{{info.spotText}}</view>
+    <view class="detail-rows">
+      <view class="detail-row" wx:if="{{createdText}}">
+        <text class="detail-label">停车时间</text>
+        <text>{{createdText}}</text>
+      </view>
+      <view class="detail-row" wx:if="{{durationText}}">
+        <text class="detail-label">已停时长</text>
+        <text class="detail-strong">{{durationText}}</text>
+      </view>
+      <view class="detail-row" wx:if="{{info.vehicleText}}">
+        <text class="detail-label">车辆</text>
+        <text class="detail-value">{{info.vehicleText}}</text>
+      </view>
+      <view class="detail-row" wx:if="{{info.address}}">
+        <text class="detail-label">位置</text>
+        <text class="detail-value">{{info.address}}</text>
+      </view>
+      <view class="detail-row" wx:if="{{info.note}}">
+        <text class="detail-label">备注</text>
+        <text class="detail-value">{{info.note}}</text>
+      </view>
+    </view>
+    <map
+      wx:if="{{info.hasLocation}}"
+      class="detail-map"
+      latitude="{{info.latitude}}"
+      longitude="{{info.longitude}}"
+      scale="16"
+      show-location
+    ></map>
+    <view class="muted map-note">现场照片只保存在分享人的手机本地，分享里不带照片；地下停车场请以楼层、区域、车位号为准。</view>
+    <button class="btn-primary big-btn" wx:if="{{info.hasLocation}}" bindtap="navigateToCar">打开地图导航到车旁</button>
+    <button class="btn-ghost big-btn" bindtap="goHome">我也记录停车位置</button>
+  </view>
+</view>
