@@ -6,12 +6,9 @@
  * 2. AD_TEST_MODE = true 是「开发测试模式」：点击解锁只会弹出测试说明，
  *    并模拟完整观看广告，用于本地调试高级功能，不会展示真实广告，
  *    也不会产生广告收入。
- * 3. 首发顺序（重要）：新小程序通常要先发布、积累访客后才能开通流量主，
- *    所以首发版先全功能免费开放（FIRST_RELEASE_ALL_FREE = true），
- *    不展示模拟广告、也没有点不开的解锁入口，方便过审和攒访客。
- * 4. 开通流量主后发更新版：创建激励视频广告位 -> 把真实 adUnitId 填到
- *    AD_UNIT_ID -> FIRST_RELEASE_ALL_FREE 改为 false -> AD_TEST_MODE
- *    保持 false。之后高级功能改为完整观看激励视频解锁。
+ * 3. 当前版本已取消首版全功能免费：基础功能免费，高级功能需完整观看
+ *    激励视频解锁。正式发布前必须开通流量主、创建激励视频广告位，
+ *    并把真实 adUnitId 填到 AD_UNIT_ID；AD_TEST_MODE 保持 false。
  */
 module.exports = {
   APP_NAME: 'MyParking',
@@ -22,8 +19,8 @@ module.exports = {
   // 开发测试模式开关：true = 模拟看完广告解锁（仅本地调试）；正式发布必须改为 false
   AD_TEST_MODE: false,
 
-  // 首发版全功能免费开放（攒访客开通流量主后再改为 false）
-  FIRST_RELEASE_ALL_FREE: true,
+  // 已取消首版全功能免费：高级功能改为激励视频解锁
+  FIRST_RELEASE_ALL_FREE: false,
 
   // 看完一次激励视频后，高级功能解锁有效期（天）
   UNLOCK_DAYS: 7,

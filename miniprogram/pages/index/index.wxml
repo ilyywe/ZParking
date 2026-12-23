@@ -12,7 +12,7 @@
         <view class="muted" wx:else>停好车后记一下位置，回来找车不迷路</view>
       </view>
       <view class="status-tags">
-        <text class="tag tag-premium" wx:if="{{premium}}">全功能免费</text>
+        <text class="tag tag-premium" wx:if="{{premium}}">高级功能已解锁</text>
         <text class="tag tag-warn" wx:if="{{testMode}}">开发测试模式</text>
       </view>
     </view>

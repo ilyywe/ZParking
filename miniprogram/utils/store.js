@@ -66,7 +66,7 @@ function setUnlockUntil(ts) {
 const config = require('../config/index');
 
 function isPremium() {
-  // 首发版全功能免费开放；开通流量主发更新版时把该开关改为 false
+  // 兼容旧配置开关；当前版本已关闭全功能免费
   if (config.FIRST_RELEASE_ALL_FREE) return true;
   return getUnlockUntil() > Date.now();
 }
