@@ -1069,6 +1069,17 @@ Page({
   },
 
   saveRecord() {
+    try {
+      this._saveRecordImpl();
+    } catch (e) {
+      console.error('saveRecord failed', e);
+      this._modalBusy = false;
+      this.setData({ saving: false });
+      wx.showToast({ title: '保存失败，请重试', icon: 'none' });
+    }
+  },
+
+  _saveRecordImpl() {
     if (this.data.saving) return;
     const form = this.data.form;
     const loc = this.data.formLocation;
@@ -1210,10 +1221,6 @@ Page({
     // 绑定停车费规则：选中/自动识别的常用停车场优先，手动填写同名也匹配；
     // 保存时锁定费率快照，之后改规则不影响这条记录。无绑定则走设置页全局规则。
     const favorites = store.getFavorites();
-    const vehiclesNow = store.getVehicles();
-    const effTempEv = patch.formTempEv !== undefined ? patch.formTempEv : this.data.formTempEv;
-    const effVehicle = vehiclesNow.find((v) => v.id === effVehicleId);
-    const formIsEv = !!(effVehicle && effVehicle.powerType === 'ev') || (!effVehicleId && !!effTempEv);
     const candidateNames = [record.parkingName, record.locationName];
     let boundFavorite = null;
     if (this.data.formFavoriteId) {
