@@ -77,7 +77,7 @@
       show-location
     ></map>
     <!-- 定位三态互斥：精度差 / 无定位 / 正常（不提示），同一时间只出现一种 -->
-    <view class="muted map-note" wx:if="{{selected.hasLocation && selected.accuracy > 50}}">地图标记为记录时的定位点，定位精度约 {{selected.accuracy}} 米、偏差可能较大，地下停车场请以车位信息和照片为准。</view>
+    <view class="muted map-note" wx:if="{{selected.hasLocation && selected.accuracy > 50}}">地图标记为记录时的定位点，定位精度约 {{selected.accuracyText}} 米、偏差可能较大，地下停车场请以车位信息和照片为准。</view>
     <view class="muted map-note" wx:elif="{{!selected.hasLocation}}">这条记录没有定位信息，请按车位信息和照片找车。</view>
 
     <view class="photo-grid" wx:if="{{selected.photoItems.length}}">
@@ -145,7 +145,7 @@
       <view wx:if="{{formLocation}}" class="location-box">
         <view class="location-name">{{formLocation.locationName || '已记录当前位置'}}</view>
         <view class="muted" wx:if="{{formLocation.address}}">{{formLocation.address}}</view>
-        <view class="muted">坐标 {{formLocation.latitude}}, {{formLocation.longitude}}<text wx:if="{{formLocation.accuracy}}"> · 精度约 {{formLocation.accuracy}} 米</text></view>
+        <view class="muted">坐标 {{formLocation.latitudeText}}, {{formLocation.longitudeText}}<text wx:if="{{formLocation.accuracyText !== null}}"> · 精度约 {{formLocation.accuracyText}} 米</text></view>
         <view class="location-warn" wx:if="{{formLocation.accuracy > 50}}">定位精度较差，地下 GPS 弱时偏差可能较大。填好车位信息，再拍张柱号照片最靠谱。</view>
         <view class="btn-row location-actions">
           <button class="btn-ghost small-btn" bindtap="getCurrentLocation" loading="{{locating}}">重新定位</button>
@@ -170,7 +170,15 @@
     <view class="recognized-tip" wx:if="{{recognizedTip}}">{{recognizedTip}}</view>
     <view class="field">
       <view class="field-label">车位与备注</view>
-      <textarea class="field-input field-textarea" placeholder-class="input-placeholder textarea-placeholder" placeholder="如：B2层 C区 128号，靠近3号电梯，柱子编号C-128" value="{{form.note}}" data-field="note" bindinput="onFieldInput" maxlength="200" auto-height />
+      <textarea class="field-input field-textarea" placeholder-class="input-placeholder textarea-placeholder" placeholder="如：128号，靠近3号电梯，柱子编号C-128" value="{{form.note}}" data-field="note" bindinput="onFieldInput" maxlength="200" auto-height />
+      <view class="quick-label">楼层快捷</view>
+      <view class="chip-row chip-row-quick">
+        <view wx:for="{{floorQuickChips}}" wx:key="label" class="chip chip-sm {{item.active ? 'chip-active' : ''}}" data-kind="floor" data-value="{{item.value}}" bindtap="toggleQuickNote">{{item.label}}</view>
+      </view>
+      <view class="quick-label">区域快捷</view>
+      <view class="chip-row chip-row-quick">
+        <view wx:for="{{areaQuickChips}}" wx:key="label" class="chip chip-sm {{item.active ? 'chip-active' : ''}}" data-kind="area" data-value="{{item.value}}" bindtap="toggleQuickNote">{{item.label}}</view>
+      </view>
     </view>
 
     <view class="field">

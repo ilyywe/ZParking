@@ -375,3 +375,5 @@
 .share-title { font-size: 34rpx; font-weight: 700; margin-bottom: 16rpx; }
 .share-text { color: #4a5468; font-size: 29rpx; line-height: 1.65; }
 .share-actions { margin-top: 32rpx; }
+
+.quick-label { margin: 20rpx 0 12rpx; color: #4a5468; font-size: 27rpx; font-weight: 600; }

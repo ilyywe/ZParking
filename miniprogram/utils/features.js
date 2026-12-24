@@ -19,16 +19,63 @@ function legacySpotText(r) {
   if (o.spot) parts.push(/号车位$/.test(String(o.spot)) ? String(o.spot) : String(o.spot) + '号车位');
   return parts.join(' · ');
 }
-/** 车位信息已并入备注：旧记录楼层/区域/车位与备注合并展示，避免重复。 */
-function mergedSpotNote(r) {
-  const o = r || {}; const legacy = legacySpotText(o); const note = String(o.note || '').trim();
-  if (!legacy) return note;
-  if (!note) return legacy.replace(/ · /g, ' ');
-  const compact = (s) => String(s).replace(/[\s·，,、]/g, '');
-  return compact(note).indexOf(compact(legacy)) >= 0 ? note : (legacy.replace(/ · /g, ' ') + '，' + note);
+const FLOOR_LABELS = ['B3', 'B2', 'B1', '1F', '2F', '3F'];
+const AREA_LABELS = ['A区', 'B区', 'C区', 'D区', 'E区', 'F区'];
+function cleanSpotNote(text) {
+  return String(text || '').replace(/\s+/g, ' ')
+    .replace(/^[\s，,、·]+/, '').replace(/[\s，,、·]+$/, '')
+    .replace(/\s+([，,、])/g, '$1').trim();
 }
-function spotDisplayText(r) { return legacySpotText(r) || String((r && r.note) || '').trim(); }
-function separateNoteText(r) { return legacySpotText(r) ? String((r && r.note) || '').trim() : ''; }
+function normalizeFloor(v) {
+  const s = String(v || '').trim().toUpperCase();
+  const m = /^(B[123]|[123]F)层?$/.exec(s);
+  return m ? m[1] + '层' : String(v || '').trim();
+}
+function normalizeArea(v) {
+  const s = String(v || '').trim().toUpperCase();
+  return /^[A-F]区$/.test(s) ? s : String(v || '').trim();
+}
+/**
+ * 楼层/区域单独保存、快捷按钮只保持选中，不写进备注；备注只放车位等手填内容。
+ * 兼容旧数据：楼层/区域在字段里，或上一版被写进备注（如“B2层 C区 128号”），
+ * 都解析为选中项并从备注剥离；旧车位号字段并入备注。
+ */
+function parseSpotSelection(r) {
+  const o = r || {};
+  let floor = normalizeFloor(o.floor);
+  let area = normalizeArea(o.area);
+  let note = String(o.note || '').trim();
+  if (!floor) {
+    const m = /(B[123]|[123]F)层/.exec(note.toUpperCase());
+    if (m) floor = m[1] + '层';
+  }
+  if (!area) {
+    const m = /[A-F]区/.exec(note.toUpperCase());
+    if (m) area = m[0];
+  }
+  // 备注里与选中项重复的楼层/区域片段剥离，避免保存/展示重复
+  if (floor && FLOOR_LABELS.indexOf(floor.replace(/层$/, '')) >= 0) {
+    note = note.replace(new RegExp(floor.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'i'), ' ');
+  }
+  if (area && AREA_LABELS.indexOf(area) >= 0) {
+    note = note.replace(new RegExp(area, 'i'), ' ');
+  }
+  note = cleanSpotNote(note);
+  const spot = String(o.spot || '').trim();
+  if (spot) {
+    const spotText = /号车位$/.test(spot) ? spot : spot + '号车位';
+    if (note.indexOf(spot) < 0) note = cleanSpotNote(spotText + (note ? '，' + note : ''));
+  }
+  return { floor, area, note };
+}
+/** 展示组合：选中楼层 + 区域 + 备注（车位），去重。 */
+function mergedSpotNote(r) {
+  const s = parseSpotSelection(r);
+  return [s.floor, s.area, s.note].filter(Boolean).join(' ');
+}
+function spotDisplayText(r) { return mergedSpotNote(r); }
+/** spotText 已组合展示全部车位信息，备注行不再单独重复显示。 */
+function separateNoteText() { return ''; }
 
 /** 只截字符串/数字，布尔/对象/数组按空处理，避免分享出 "true"/"[object Object]"。 */
 function clip(v, n) {
@@ -406,5 +453,6 @@ module.exports = {
   legacySpotText,
   mergedSpotNote,
   spotDisplayText,
-  separateNoteText
+  separateNoteText,
+  parseSpotSelection
 };

@@ -49,7 +49,15 @@
     </view>
     <view class="field">
       <view class="field-label">车位与备注</view>
-      <textarea class="field-input field-textarea" placeholder-class="input-placeholder textarea-placeholder" placeholder="如：常停B2层 C区，靠近3号电梯" value="{{favoriteForm.note}}" data-field="note" bindinput="onFavoriteInput" maxlength="200" auto-height />
+      <textarea class="field-input field-textarea" placeholder-class="input-placeholder textarea-placeholder" placeholder="如：靠近3号电梯" value="{{favoriteForm.note}}" data-field="note" bindinput="onFavoriteInput" maxlength="200" auto-height />
+      <view class="quick-label">楼层快捷</view>
+      <view class="chip-row chip-row-quick">
+        <view wx:for="{{floorQuickChips}}" wx:key="label" class="chip chip-sm {{item.active ? 'chip-active' : ''}}" data-kind="floor" data-value="{{item.value}}" bindtap="toggleFavoriteQuick">{{item.label}}</view>
+      </view>
+      <view class="quick-label">区域快捷</view>
+      <view class="chip-row chip-row-quick">
+        <view wx:for="{{areaQuickChips}}" wx:key="label" class="chip chip-sm {{item.active ? 'chip-active' : ''}}" data-kind="area" data-value="{{item.value}}" bindtap="toggleFavoriteQuick">{{item.label}}</view>
+      </view>
     </view>
     <view class="field">
       <view class="field-label">绑定位置（自动识别用）</view>

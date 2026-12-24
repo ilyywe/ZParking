@@ -149,8 +149,7 @@ Page({
             }
             const dist = geo.distanceMeters(res.latitude, res.longitude, r.latitude, r.longitude);
             this._targetBearing = geo.bearingDegrees(res.latitude, res.longitude, r.latitude, r.longitude);
-            const accuracy = res.accuracy != null && isFinite(Number(res.accuracy)) && Number(res.accuracy) >= 0
-              ? Math.round(Number(res.accuracy)) : null;
+            const accuracy = geo.formatAccuracy(res.accuracy);
             const hasPhotos = !!(r.photos && r.photos.length);
             this.setData({
               locating: false,

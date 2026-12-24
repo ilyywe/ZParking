@@ -101,6 +101,18 @@ function formatDistance(meters) {
   return (m / 1000).toFixed(m < 10000 ? 1 : 0) + ' 公里';
 }
 
+/** 坐标显示统一保留 6 位小数；无效返回空字符串。 */
+function formatCoordinate(value) {
+  const n = parseCoordinate(value, 180);
+  return n === null ? '' : n.toFixed(6);
+}
+/** 精度显示统一取整（米）；无效/负数返回 null。 */
+function formatAccuracy(value) {
+  const n = typeof value === 'number' ? value
+    : (typeof value === 'string' && DECIMAL_RE.test(value.trim()) ? Number(value.trim()) : null);
+  return n !== null && isFinite(n) && n >= 0 ? Math.round(n) : null;
+}
+
 module.exports = {
   distanceMeters,
   bearingDegrees,
@@ -109,5 +121,7 @@ module.exports = {
   formatDistance,
   isValidLocation,
   normalizeLocation,
-  parseCoordinate
+  parseCoordinate,
+  formatCoordinate,
+  formatAccuracy
 };

@@ -1,13 +1,22 @@
 const store = require('../../utils/store');
 const geo = require('../../utils/geo');
 const { ensurePrivacyAuthorize, classifyError } = require('../../utils/privacy');
-const { mergedSpotNote } = require('../../utils/features');
+const { mergedSpotNote, parseSpotSelection } = require('../../utils/features');
 
 const PLATE_TAIL_MAX = 8;
 
+const FLOOR_QUICK = ['B3', 'B2', 'B1', '1F', '2F', '3F'];
+const AREA_QUICK = ['A区', 'B区', 'C区', 'D区', 'E区', 'F区'];
+function quickChipsOf(form) {
+  const f = form || {};
+  return {
+    floorQuickChips: FLOOR_QUICK.map((label) => ({ label, value: label + '层', active: f.floor === label + '层' })),
+    areaQuickChips: AREA_QUICK.map((label) => ({ label, value: label, active: f.area === label }))
+  };
+}
 function emptyFavoriteForm() {
   return {
-    id: '', name: '', note: '', parkingChargeType: '',
+    id: '', name: '', floor: '', area: '', note: '', parkingChargeType: '',
     feeFreeMinutes: '', feeHourlyFee: '', feeCapFee: '',
     latitude: null, longitude: null, address: ''
   };
@@ -42,7 +51,7 @@ function feeRuleText(favorite) {
 function locationTextOf(favorite) {
   if (geo.isValidLocation(favorite.latitude, favorite.longitude)) {
     const place = String(favorite.address || '').trim() ||
-      ('坐标 ' + Number(favorite.latitude).toFixed(6) + ', ' + Number(favorite.longitude).toFixed(6));
+      ('坐标 ' + geo.formatCoordinate(favorite.latitude) + ', ' + geo.formatCoordinate(favorite.longitude));
     return '已绑定位置：' + place + '（记录时靠近这里可自动识别）';
   }
   return '未绑定位置：记录时不会自动识别，只能手动点选带出';
@@ -51,7 +60,7 @@ function locationTextOf(favorite) {
 function formLocationTextOf(form) {
   if (geo.isValidLocation(form.latitude, form.longitude)) {
     const place = String(form.address || '').trim() ||
-      ('坐标 ' + Number(form.latitude).toFixed(6) + ', ' + Number(form.longitude).toFixed(6));
+      ('坐标 ' + geo.formatCoordinate(form.latitude) + ', ' + geo.formatCoordinate(form.longitude));
     return '已绑定位置：' + place;
   }
   return '未绑定位置：保存后记录时不会自动识别，只能手动点选带出';
@@ -63,6 +72,8 @@ Page({
     favorites: [],
     vehicleForm: { id: '', name: '', plateTail: '', color: '' },
     favoriteForm: emptyFavoriteForm(),
+    floorQuickChips: quickChipsOf(null).floorQuickChips,
+    areaQuickChips: quickChipsOf(null).areaQuickChips,
     favoriteFormLocationText: formLocationTextOf(emptyFavoriteForm()),
     favoriteLocating: false,
     favoriteChoosing: false
@@ -79,11 +90,11 @@ Page({
       locationText: locationTextOf(f),
       hasBoundLocation: geo.isValidLocation(f.latitude, f.longitude)
     }));
-    this.setData({
+    this.setData(Object.assign({
       vehicles: store.getVehicles(),
       favorites,
       favoriteFormLocationText: formLocationTextOf(this.data.favoriteForm)
-    });
+    }, quickChipsOf(this.data.favoriteForm)));
   },
 
   onVehicleInput(e) {
@@ -91,6 +102,14 @@ Page({
   },
   onFavoriteInput(e) {
     this.setData({ ['favoriteForm.' + e.currentTarget.dataset.field]: e.detail.value });
+  },
+  // 快捷按钮只切换选中状态，单独保存楼层/区域，不写进备注
+  toggleFavoriteQuick(e) {
+    const kind = e.currentTarget.dataset.kind;
+    const value = e.currentTarget.dataset.value;
+    const favoriteForm = Object.assign({}, this.data.favoriteForm);
+    favoriteForm[kind] = favoriteForm[kind] === value ? '' : value;
+    this.setData(Object.assign({ favoriteForm }, quickChipsOf(favoriteForm)));
   },
   selectFavoriteChargeType(e) {
     const type = e.currentTarget.dataset.type;
@@ -141,7 +160,7 @@ Page({
             }
             // 新坐标配旧地址会误导，定位绑定只存坐标，地址清空
             this.setFavoriteFormLocation(res.latitude, res.longitude, '');
-            const accuracy = res.accuracy != null && isFinite(Number(res.accuracy)) ? Math.round(Number(res.accuracy)) : null;
+            const accuracy = geo.formatAccuracy(res.accuracy);
             wx.showToast({
               title: accuracy !== null && accuracy > 50
                 ? '已绑定当前位置，但精度约 ' + accuracy + ' 米，自动识别可能不准，记得保存'
@@ -261,7 +280,7 @@ Page({
 
   cancelFavoriteEdit() {
     const favoriteForm = emptyFavoriteForm();
-    this.setData({ favoriteForm, favoriteFormLocationText: formLocationTextOf(favoriteForm) });
+    this.setData(Object.assign({ favoriteForm, favoriteFormLocationText: formLocationTextOf(favoriteForm) }, quickChipsOf(favoriteForm)));
   },
 
   deleteVehicle(e) {
@@ -325,8 +344,8 @@ Page({
       store.upsertFavorite(Object.assign(base, {
         id: f.id || store.uid(),
         name,
-        floor: '',
-        area: '',
+        floor: f.floor || '',
+        area: f.area || '',
         note,
         parkingChargeType: f.parkingChargeType || '',
         feeRule,
@@ -350,7 +369,7 @@ Page({
     const rule = store.normalizeFeeRule(v.feeRule);
     const hasLocation = geo.isValidLocation(v.latitude, v.longitude);
     const favoriteForm = {
-      id: v.id, name: v.name || '', note: mergedSpotNote(v), parkingChargeType: store.effectiveChargeType(v),
+      id: v.id, name: v.name || '', floor: parseSpotSelection(v).floor, area: parseSpotSelection(v).area, note: parseSpotSelection(v).note, parkingChargeType: store.effectiveChargeType(v),
       feeFreeMinutes: rule.freeMinutes === null ? '' : String(rule.freeMinutes),
       feeHourlyFee: rule.hourlyFee === null ? '' : String(rule.hourlyFee),
       feeCapFee: rule.capFee === null ? '' : String(rule.capFee),
@@ -358,7 +377,7 @@ Page({
       longitude: hasLocation ? Number(v.longitude) : null,
       address: hasLocation ? String(v.address || '') : ''
     };
-    this.setData({ favoriteForm, favoriteFormLocationText: formLocationTextOf(favoriteForm) });
+    this.setData(Object.assign({ favoriteForm, favoriteFormLocationText: formLocationTextOf(favoriteForm) }, quickChipsOf(favoriteForm)));
   },
 
   deleteFavorite(e) {

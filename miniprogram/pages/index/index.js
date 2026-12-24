@@ -5,9 +5,31 @@ const photosUtil = require('../../utils/photos');
 const { ensurePrivacyAuthorize, classifyError } = require('../../utils/privacy');
 const geo = require('../../utils/geo');
 const { formatDateTime, formatDuration, calcFee, formatMoney, freeTimeStatus } = require('../../utils/time');
-const { buildShareQuery, findNearbyFavorite, mergedSpotNote, spotDisplayText, separateNoteText } = require('../../utils/features');
+const { buildShareQuery, findNearbyFavorite, parseSpotSelection, spotDisplayText, separateNoteText } = require('../../utils/features');
 
 function spotTextOf(r) { return spotDisplayText(r); }
+
+// 楼层/区域快捷：只保持选中状态，单独保存到 form.floor/form.area，不写进备注；
+// 备注只写车位等手填内容。展示时再组合楼层+区域+备注。
+const FLOOR_QUICK = ['B3', 'B2', 'B1', '1F', '2F', '3F'];
+const AREA_QUICK = ['A区', 'B区', 'C区', 'D区', 'E区', 'F区'];
+function floorValue(label) { return label + '层'; }
+function quickChipsOf(form) {
+  const f = form || {};
+  return {
+    floorQuickChips: FLOOR_QUICK.map((label) => ({ label, value: floorValue(label), active: f.floor === floorValue(label) })),
+    areaQuickChips: AREA_QUICK.map((label) => ({ label, value: label, active: f.area === label }))
+  };
+}
+/** 定位展示文本：坐标保留 6 位小数，精度取整。 */
+function withLocationText(loc) {
+  if (!loc) return null;
+  return Object.assign({}, loc, {
+    latitudeText: geo.formatCoordinate(loc.latitude),
+    longitudeText: geo.formatCoordinate(loc.longitude),
+    accuracyText: geo.formatAccuracy(loc.accuracy)
+  });
+}
 
 /** 标注图标识：文件名带 _annotated 标记，或记录 annotatedPhotos 列表命中（旧标注图靠后者）。 */
 function isAnnotatedPhoto(annotatedPhotos, photoPath) {
@@ -39,6 +61,7 @@ function decorate(r, premium, feeSettings) {
     freeState: free.state,
     vehicleText: r.vehicleName ? r.vehicleName + (r.vehiclePlateTail ? ' · 车牌尾号 ' + r.vehiclePlateTail : '') + (r.vehicleColor ? ' · ' + r.vehicleColor : '') : '',
     hasLocation,
+    accuracyText: geo.formatAccuracy(r.accuracy),
     photoItems: photoItemsOf(r.photos, r.annotatedPhotos),
     markers: hasLocation
       ? [{ id: 1, latitude: r.latitude, longitude: r.longitude, title: '我的爱车', width: 28, height: 36 }]
@@ -77,7 +100,7 @@ function restoredFormState(before, after, current) {
     formFavoriteId: before.formFavoriteId || '',
     recognizedTip: before.recognizedTip || ''
   };
-  ['parkingName', 'note'].forEach((k) => {
+  ['parkingName', 'floor', 'area', 'note'].forEach((k) => {
     if (current.form[k] === after.form[k]) out.form[k] = before.form[k];
   });
   if ((current.formChargeType || '') === (after.formChargeType || '')) out.formChargeType = before.formChargeType || '';
@@ -155,7 +178,9 @@ Page({
     selected: null,
     formVisible: false,
     editingId: '',
-    form: { parkingName: '', note: '' },
+    form: { parkingName: '', floor: '', area: '', note: '' },
+    floorQuickChips: quickChipsOf(null).floorQuickChips,
+    areaQuickChips: quickChipsOf(null).areaQuickChips,
     formLocation: null,
     formPhotos: [],
     formPhotoItems: [],
@@ -235,6 +260,8 @@ Page({
     const formVisible = patch.formVisible !== undefined ? patch.formVisible : this.data.formVisible;
     const effVehicleId = patch.formVehicleId !== undefined ? patch.formVehicleId : this.data.formVehicleId;
     const effEditingId = patch.editingId !== undefined ? patch.editingId : this.data.editingId;
+    const effForm = patch.form !== undefined ? patch.form : this.data.form;
+    const quickChips = quickChipsOf(effForm);
     this.setData(Object.assign({}, patch, {
       premium,
       showPremiumFeatures,
@@ -244,7 +271,9 @@ Page({
       photoLimit: premium ? config.PREMIUM_PHOTO_LIMIT : config.FREE_PHOTO_LIMIT,
       vehicles: store.getVehicles(),
       favorites: store.getFavorites(),
-      vehicleConflictText: formVisible ? this.vehicleConflictTextFor(effVehicleId, effEditingId) : ''
+      vehicleConflictText: formVisible ? this.vehicleConflictTextFor(effVehicleId, effEditingId) : '',
+      floorQuickChips: quickChips.floorQuickChips,
+      areaQuickChips: quickChips.areaQuickChips
     }));
   },
 
@@ -322,7 +351,7 @@ Page({
     this.setData({
       formVisible: true,
       editingId: '',
-      form: { parkingName: '', note: '' },
+      form: { parkingName: '', floor: '', area: '', note: '' },
       formLocation: null,
       formPhotos: [],
       formPhotoItems: [],
@@ -336,7 +365,9 @@ Page({
       formStartMaxDate: dateValueOf(now),
       shareConfirmVisible: false,
       formVehicleId: defaultVehicleId,
-      vehicleConflictText: this.vehicleConflictTextFor(defaultVehicleId, '')
+      vehicleConflictText: this.vehicleConflictTextFor(defaultVehicleId, ''),
+      floorQuickChips: quickChipsOf(null).floorQuickChips,
+      areaQuickChips: quickChipsOf(null).areaQuickChips
     });
   },
 
@@ -355,19 +386,15 @@ Page({
     this.setData({
       formVisible: true,
       editingId: r.id,
-      form: {
-        parkingName: r.parkingName || '',
-        // 旧记录楼层/区域/车位并入车位与备注，保存后统一存备注
-        note: mergedSpotNote(r)
-      },
+      form: Object.assign({ parkingName: r.parkingName || '' }, parseSpotSelection(r)),
       formLocation: r.hasLocation
-        ? {
+        ? withLocationText({
             latitude: r.latitude,
             longitude: r.longitude,
             locationName: r.locationName || '',
             address: r.address || '',
             accuracy: r.accuracy || null
-          }
+          })
         : null,
       formPhotos: (r.photos || []).slice(),
       formPhotoItems: photoItemsOf(r.photos, r.annotatedPhotos),
@@ -380,7 +407,9 @@ Page({
       formStartMaxDate: dateValueOf(Date.now()),
       shareConfirmVisible: false,
       formVehicleId: r.vehicleId || '',
-      vehicleConflictText: this.vehicleConflictTextFor(r.vehicleId || '', r.id)
+      vehicleConflictText: this.vehicleConflictTextFor(r.vehicleId || '', r.id),
+      floorQuickChips: quickChipsOf(parseSpotSelection(r)).floorQuickChips,
+      areaQuickChips: quickChipsOf(parseSpotSelection(r)).areaQuickChips
     });
   },
 
@@ -416,18 +445,21 @@ Page({
     }
     const before = formStateOf(baseData);
     const cur = baseData.form;
+    const favSpot = parseSpotSelection(fav);
     const form = Object.assign({}, cur, {
       parkingName: fav.name || cur.parkingName,
-      note: cur.note || mergedSpotNote(fav)
+      floor: favSpot.floor || cur.floor || '',
+      area: favSpot.area || cur.area || '',
+      note: cur.note || favSpot.note
     });
-    const patch = Object.assign({ form, formFavoriteId: fav.id, recognizedTip: '' }, chargePatchFromFavorite(fav));
+    const patch = Object.assign({ form, formFavoriteId: fav.id, recognizedTip: '' }, quickChipsOf(form), chargePatchFromFavorite(fav));
     if (patch.formChargeType === undefined) patch.formChargeType = baseData.formChargeType;
     if (patch.formFee === undefined) patch.formFee = cloneJson(baseData.formFee);
     if (!baseData.formLocation && geo.isValidLocation(fav.latitude, fav.longitude)) {
-      patch.formLocation = {
+      patch.formLocation = withLocationText({
         latitude: fav.latitude, longitude: fav.longitude,
         locationName: fav.name || '', address: fav.address || '', accuracy: null
-      };
+      });
     } else {
       patch.formLocation = cloneJson(baseData.formLocation || null);
     }
@@ -447,7 +479,7 @@ Page({
       const restored = restoredFormState(bring.before, bring.after, this.data);
       if (bring.source === 'auto') this._autoDismissedFavoriteId = favId;
       this._favoriteBring = null;
-      this.setData(restored);
+      this.setData(Object.assign({}, restored, quickChipsOf(restored.form)));
     } else {
       // 编辑已有记录时绑定的常用停车场没有带出快照，只解除绑定，不动记录本身字段
       this._favoriteBring = null;
@@ -487,9 +519,9 @@ Page({
       store.upsertFavorite({
         id: newId,
         name,
-        floor: '',
-        area: '',
-        // 不带本次车位备注，避免下次带出旧车位误导；常用备注到车库填写
+        // 常用楼层/区域选中项带上；不带本次车位备注，避免下次带出旧车位误导
+        floor: form.floor || '',
+        area: form.area || '',
         note: '',
         parkingChargeType: this.data.formChargeType || '',
         feeRule: parsedFee,
@@ -502,7 +534,7 @@ Page({
       return;
     }
     this.refresh(this._favoriteBring ? {} : { formFavoriteId: newId });
-    wx.showToast({ title: '已收藏为常用停车场（不带本次车位备注）', icon: 'success' });
+    wx.showToast({ title: '已收藏为常用停车场', icon: 'success' });
   },
 
   goFindCar() {
@@ -552,7 +584,17 @@ Page({
   },
 
   onFieldInput(e) {
-    this.setData({ ['form.' + e.currentTarget.dataset.field]: e.detail.value });
+    const field = e.currentTarget.dataset.field;
+    this.setData({ ['form.' + field]: e.detail.value });
+  },
+
+  // 快捷按钮只切换选中状态，不往备注里写任何内容
+  toggleQuickNote(e) {
+    const kind = e.currentTarget.dataset.kind;
+    const value = e.currentTarget.dataset.value;
+    const form = Object.assign({}, this.data.form);
+    form[kind] = form[kind] === value ? '' : value;
+    this.setData(Object.assign({ form }, quickChipsOf(form)));
   },
 
   selectChargeType(e) {
@@ -586,15 +628,18 @@ Page({
     if (fav.id === this._autoDismissedFavoriteId) return; // 用户刚取消过这次识别，不再自动带出
     const before = formStateOf(this.data);
     const cur = this.data.form;
+    const favSpot = parseSpotSelection(fav);
     const form = Object.assign({}, cur, {
       parkingName: cur.parkingName || fav.name || '',
-      note: cur.note || mergedSpotNote(fav)
+      floor: cur.floor || favSpot.floor,
+      area: cur.area || favSpot.area,
+      note: cur.note || favSpot.note
     });
     const patch = Object.assign({
       form,
       formFavoriteId: fav.id,
       recognizedTip: '已识别常用停车场「' + fav.name + '」，只补了空着的名称/备注/收费信息；不对就点上方「' + fav.name + '」取消带出'
-    }, chargePatchOnlyEmpty(fav, this.data));
+    }, quickChipsOf(form), chargePatchOnlyEmpty(fav, this.data));
     this._favoriteBring = {
       id: fav.id, source: 'auto', before,
       after: formStateOf(Object.assign({}, this.data, patch))
@@ -658,13 +703,13 @@ Page({
         if (session !== this._formSession || !this.data.formVisible) { this.setData({ locating: false }); return; }
         this.setData({
           locating: false,
-          formLocation: {
+          formLocation: withLocationText({
             latitude: res.latitude,
             longitude: res.longitude,
             locationName: '',
             address: '',
             accuracy: res.accuracy || null
-          }
+          })
         });
         this.autoRecognizeFavorite(res.latitude, res.longitude);
         wx.showToast({ title: '已获取当前位置', icon: 'success' });
@@ -717,13 +762,13 @@ Page({
             this.setData({ choosing: false });
             if (session !== this._formSession || !this.data.formVisible) return;
             this.setData({
-              formLocation: {
+              formLocation: withLocationText({
                 latitude: res.latitude,
                 longitude: res.longitude,
                 locationName: res.name || '',
                 address: res.address || '',
                 accuracy: null
-              }
+              })
             });
             this.autoRecognizeFavorite(res.latitude, res.longitude);
           },
@@ -755,7 +800,7 @@ Page({
       const restored = restoredFormState(bring.before, bring.after, this.data);
       restored.formLocation = null;
       this._favoriteBring = null;
-      this.setData(restored);
+      this.setData(Object.assign({}, restored, quickChipsOf(restored.form)));
       return;
     }
     // 手动选的常用停车场只清坐标，名称/收费带出保留；取消带出点上方常用停车场
@@ -870,6 +915,7 @@ Page({
     const hasInfo =
       !!loc ||
       form.parkingName.trim() ||
+      form.floor || form.area ||
       form.note.trim() ||
       this.data.formPhotos.length > 0;
     if (!hasInfo) {
@@ -946,8 +992,8 @@ Page({
       address: loc ? loc.address || '' : '',
       accuracy: loc ? loc.accuracy || null : null,
       parkingName: form.parkingName.trim(),
-      floor: '',
-      area: '',
+      floor: form.floor || '',
+      area: form.area || '',
       spot: '',
       note: form.note.trim(),
       photos: this.data.formPhotos.slice(0, this.data.photoLimit),
