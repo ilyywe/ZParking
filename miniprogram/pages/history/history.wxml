@@ -12,6 +12,7 @@
           <text class="tag tag-active">正在停车 · {{item.durationText}}</text>
         </view>
         <view class="history-spot" wx:if="{{item.spotText}}">{{item.spotText}}</view>
+        <view class="history-badges" wx:if="{{item.crossYearText}}"><text class="cross-year-badge">{{item.crossYearText}}</text></view>
         <view class="history-time">{{item.createdText}} 开始</view>
       </view>
       <view class="fold-arrow">{{item.expanded ? '收起 ⌃' : '展开 ⌄'}}</view>
@@ -70,6 +71,7 @@
             <text class="tag">{{item.durationText}}</text>
           </view>
           <view class="history-spot" wx:if="{{item.spotText}}">{{item.spotText}}</view>
+          <view class="history-badges" wx:if="{{item.crossYearText}}"><text class="cross-year-badge">{{item.crossYearText}}</text></view>
           <view class="history-time">{{item.createdText}}<text wx:if="{{item.endedText}}"> 至 {{item.endedText}}</text></view>
         </view>
         <view class="fold-arrow">{{item.expanded ? '收起 ⌃' : '展开 ⌄'}}</view>

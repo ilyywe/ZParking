@@ -23,6 +23,7 @@ const UNLOCK_UNTIL_KEY = 'parking_unlock_until_v1';
 const FEE_SETTINGS_KEY = 'parking_fee_settings_v1';
 const VEHICLES_KEY = 'parking_vehicles_v1';
 const FAVORITES_KEY = 'parking_favorite_places_v1';
+const EGGS_KEY = 'parking_eggs_v1'; // 彩蛋庆祝/徽章状态，清除全部数据时一并清除
 const STORAGE_KEYS = {
   records: RECORDS_KEY,
   unlockUntil: UNLOCK_UNTIL_KEY,
@@ -829,7 +830,7 @@ function deleteFavorite(id, options) {
  */
 function clearAllData(options) {
   const records = loadRecords();
-  const keys = [RECORDS_KEY, UNLOCK_UNTIL_KEY, FEE_SETTINGS_KEY, VEHICLES_KEY, FAVORITES_KEY];
+  const keys = [RECORDS_KEY, UNLOCK_UNTIL_KEY, FEE_SETTINGS_KEY, VEHICLES_KEY, FAVORITES_KEY, EGGS_KEY];
   let firstError = null;
   keys.forEach((key) => {
     try {

@@ -203,3 +203,5 @@
   line-height: 1.4;
   text-align: center;
 }
+
+.eggs-entry-count { margin-left: auto; margin-right: 10rpx; font-size: 25rpx; color: #7b61ff; }

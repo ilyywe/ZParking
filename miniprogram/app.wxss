@@ -246,3 +246,223 @@ button::after {
 .atlas-chip { font-size: 25rpx; line-height: 1.25; color: #4f6df5; background: #eef1fe; border: 2rpx solid #d7defc; border-radius: 999rpx; padding: 6rpx 18rpx; animation: atlas-chip-in 0.45s ease both; }
 .atlas-chip-more { color: #7c8595; background: #f1f3f8; border-color: #e3e7f0; }
 @keyframes atlas-chip-in { from { opacity: 0; transform: translateY(8rpx) scale(0.94); } to { opacity: 1; transform: translateY(0) scale(1); } }
+
+/* ---- 彩蛋共用徽标：首页/找车/历史/统计保持同一套视觉 ---- */
+.lucky-badge {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 6rpx;
+  margin-left: 16rpx;
+  padding: 7rpx 18rpx 7rpx 14rpx;
+  overflow: hidden;
+  border: 2rpx solid rgba(255,255,255,0.72);
+  border-radius: 999rpx;
+  background: linear-gradient(120deg, #f59e0b 0%, #fbbf24 48%, #fde68a 100%);
+  color: #6b4500;
+  font-size: 25rpx;
+  font-weight: 800;
+  line-height: 1.2;
+  vertical-align: 6rpx;
+  box-shadow: 0 6rpx 18rpx rgba(245,158,11,0.34), inset 0 2rpx 0 rgba(255,255,255,0.65);
+  animation: egg-badge-pop 0.5s cubic-bezier(0.2,1.4,0.4,1) both;
+}
+.lucky-badge::after {
+  content: '';
+  position: absolute;
+  top: -30%;
+  bottom: -30%;
+  left: -35%;
+  width: 34%;
+  background: linear-gradient(90deg, rgba(255,255,255,0), rgba(255,255,255,0.72), rgba(255,255,255,0));
+  transform: rotate(18deg);
+  animation: egg-badge-shine 3.8s ease-in-out 0.7s infinite;
+}
+.lucky-spark { font-size: 23rpx; line-height: 1; }
+@keyframes egg-badge-pop { from { opacity: 0; transform: translateY(8rpx) scale(0.86); } to { opacity: 1; transform: translateY(0) scale(1); } }
+@keyframes egg-badge-shine { 0%,55% { left: -35%; } 82%,100% { left: 118%; } }
+
+.heart-egg {
+  display: inline-flex;
+  align-items: center;
+  gap: 7rpx;
+  padding: 5rpx 15rpx 5rpx 9rpx;
+  border: 2rpx solid #fbcfe8;
+  border-radius: 999rpx;
+  background: linear-gradient(120deg, #fff1f2, #ffe4e6);
+  color: #e11d63;
+  font-size: 25rpx;
+  font-weight: 800;
+  line-height: 1.25;
+  box-shadow: 0 5rpx 16rpx rgba(225,29,99,0.14);
+  animation: egg-badge-pop 0.5s cubic-bezier(0.2,1.4,0.4,1) both;
+  white-space: nowrap;
+}
+.heart-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 34rpx;
+  height: 34rpx;
+  border-radius: 50%;
+  background: linear-gradient(145deg, #fb7185, #e11d63);
+  color: #ffffff;
+  font-size: 22rpx;
+  line-height: 1;
+  box-shadow: 0 4rpx 12rpx rgba(225,29,99,0.32);
+  animation: heart-beat 1.15s ease-in-out infinite;
+}
+@keyframes heart-beat { 0%,100% { transform: scale(1); } 18% { transform: scale(1.18); } 36% { transform: scale(0.96); } 54% { transform: scale(1.1); } }
+
+.atlas-gold {
+  position: relative;
+  border: 3rpx solid #eab308;
+  background: linear-gradient(180deg, #fffbeb 0%, #ffffff 118rpx);
+  box-shadow: 0 12rpx 34rpx rgba(234,179,8,0.24), inset 0 0 0 2rpx rgba(255,255,255,0.9);
+}
+.atlas-gold::before {
+  content: '';
+  position: absolute;
+  left: 9rpx;
+  right: 9rpx;
+  top: 9rpx;
+  bottom: 9rpx;
+  border: 2rpx solid rgba(234,179,8,0.34);
+  border-radius: 18rpx;
+  pointer-events: none;
+}
+.atlas-gold-badge {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 7rpx;
+  flex-shrink: 0;
+  overflow: hidden;
+  padding: 7rpx 16rpx 7rpx 10rpx;
+  border: 2rpx solid #f2cf7e;
+  border-radius: 999rpx;
+  background: linear-gradient(120deg, #fff7d6, #fde68a);
+  color: #854d0e;
+  font-size: 24rpx;
+  font-weight: 800;
+  line-height: 1.2;
+  box-shadow: 0 5rpx 16rpx rgba(234,179,8,0.22), inset 0 2rpx 0 rgba(255,255,255,0.8);
+  animation: egg-badge-pop 0.5s cubic-bezier(0.2,1.4,0.4,1) both;
+}
+.atlas-gold-star {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 34rpx;
+  height: 34rpx;
+  border-radius: 50%;
+  background: linear-gradient(145deg, #fbbf24, #d97706);
+  color: #ffffff;
+  font-size: 21rpx;
+  line-height: 1;
+  box-shadow: inset 0 2rpx 0 rgba(255,255,255,0.55), 0 3rpx 9rpx rgba(217,119,6,0.32);
+}
+
+.egg-streak-tag {
+  gap: 7rpx;
+  min-height: 48rpx;
+  padding: 5rpx 16rpx 5rpx 9rpx;
+  background: linear-gradient(120deg, #fff7d6, #fde68a);
+  border: 2rpx solid #f2cf7e;
+  color: #854d0e;
+  font-weight: 800;
+  box-shadow: 0 5rpx 16rpx rgba(234,179,8,0.18);
+}
+.egg-medal-mini {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 34rpx;
+  height: 34rpx;
+  border-radius: 50%;
+  background: linear-gradient(145deg, #fbbf24, #d97706);
+  color: #ffffff;
+  font-size: 21rpx;
+  line-height: 1;
+  box-shadow: inset 0 2rpx 0 rgba(255,255,255,0.55);
+}
+.egg-master-tag {
+  gap: 7rpx;
+  min-height: 48rpx;
+  padding: 5rpx 16rpx 5rpx 10rpx;
+  background: linear-gradient(120deg, #713f12, #a16207 55%, #eab308);
+  border: 2rpx solid #fde68a;
+  color: #fffbeb;
+  font-weight: 800;
+  box-shadow: 0 6rpx 18rpx rgba(161,98,7,0.3);
+}
+.cross-year-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6rpx;
+  padding: 6rpx 15rpx;
+  border: 2rpx solid #c7d2fe;
+  border-radius: 999rpx;
+  background: linear-gradient(120deg, #eef2ff, #ede9fe);
+  color: #4f46e5;
+  font-size: 24rpx;
+  font-weight: 800;
+  line-height: 1.25;
+  white-space: nowrap;
+  box-shadow: 0 5rpx 15rpx rgba(79,70,229,0.13);
+  animation: egg-badge-pop 0.5s cubic-bezier(0.2,1.4,0.4,1) both;
+}
+.cross-year-badge::before { content: '★'; color: #f59e0b; font-size: 21rpx; }
+
+/* CSS 小车：不用 emoji，各机型长相一致 */
+.egg-car { position: relative; width: 118rpx; height: 62rpx; }
+.egg-car-cabin {
+  position: absolute;
+  left: 27rpx;
+  top: 2rpx;
+  width: 58rpx;
+  height: 34rpx;
+  border-radius: 26rpx 30rpx 8rpx 8rpx;
+  background: linear-gradient(145deg, #7c9cff, #4f6df5 62%, #3d5be0);
+  box-shadow: inset 0 3rpx 0 rgba(255,255,255,0.42);
+}
+.egg-car-window { position: absolute; top: 7rpx; height: 20rpx; border-radius: 12rpx 14rpx 5rpx 5rpx; background: linear-gradient(160deg, #e0f2fe, #93c5fd); }
+.egg-car-window-back { left: 8rpx; width: 20rpx; }
+.egg-car-window-front { right: 7rpx; width: 22rpx; }
+.egg-car-body {
+  position: absolute;
+  left: 4rpx;
+  right: 2rpx;
+  bottom: 13rpx;
+  height: 31rpx;
+  border-radius: 16rpx 22rpx 12rpx 12rpx;
+  background: linear-gradient(180deg, #6d8dff, #4f6df5 58%, #3d5be0);
+  box-shadow: inset 0 3rpx 0 rgba(255,255,255,0.45), 0 7rpx 14rpx rgba(31,39,51,0.2);
+}
+.egg-car-door { position: absolute; left: 43rpx; top: 5rpx; width: 30rpx; height: 19rpx; border: 2rpx solid rgba(255,255,255,0.34); border-radius: 6rpx; }
+.egg-car-light { position: absolute; right: 5rpx; top: 9rpx; width: 13rpx; height: 9rpx; border-radius: 999rpx; background: #fde68a; box-shadow: 0 0 12rpx rgba(253,230,138,0.95); }
+.egg-car-beam {
+  position: absolute;
+  right: -42rpx;
+  bottom: 19rpx;
+  width: 48rpx;
+  height: 18rpx;
+  border-radius: 999rpx;
+  background: linear-gradient(90deg, rgba(253,230,138,0.72), rgba(253,230,138,0));
+  transform: rotate(5deg);
+  transform-origin: left center;
+}
+.egg-car-wheel {
+  position: absolute;
+  bottom: 0;
+  width: 27rpx;
+  height: 27rpx;
+  border-radius: 50%;
+  background: radial-gradient(circle, #f8fafc 0 24%, #64748b 25% 38%, #1f2733 39% 100%);
+  border: 3rpx solid #111827;
+  box-shadow: 0 3rpx 7rpx rgba(0,0,0,0.24);
+  box-sizing: border-box;
+}
+.egg-car-wheel-back { left: 17rpx; }
+.egg-car-wheel-front { right: 15rpx; }
+.egg-car-hub { position: absolute; left: 50%; top: 50%; width: 7rpx; height: 7rpx; margin: -4rpx 0 0 -4rpx; border-radius: 50%; background: #e2e8f0; }

@@ -125,3 +125,5 @@
 .pagination .page-btn { flex: 0 0 auto; min-height: 88rpx; padding: 0 28rpx; font-size: 28rpx; }
 .page-info { flex: 1 1 auto; min-width: 0; text-align: center; color: #4a5468; font-size: 27rpx; line-height: 1.4; }
 .page-btn-disabled { opacity: 0.4; }
+
+.history-badges { margin-top: 10rpx; }

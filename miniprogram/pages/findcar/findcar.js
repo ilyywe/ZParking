@@ -3,6 +3,7 @@ const geo = require('../../utils/geo');
 const { ensurePrivacyAuthorize, classifyError } = require('../../utils/privacy');
 const { formatDuration, freeTimeStatus, calcFee, formatMoney } = require('../../utils/time');
 const { spotDisplayText, chargingInfo } = require('../../utils/features');
+const eggs = require('../../utils/eggs');
 
 /** 标注图标识：文件名带 _annotated 标记，或记录 annotatedPhotos 列表命中（旧标注图靠后者）。 */
 function isAnnotatedPhoto(record, photoPath) {
@@ -17,6 +18,7 @@ function clockTextOf(ts) {
   return pad2(d.getHours()) + ':' + pad2(d.getMinutes()) + ':' + pad2(d.getSeconds());
 }
 const NEAR_DISTANCE_METERS = 50;
+const STARS = eggs.starField(54); // 固定星位，刷新不跳动
 
 Page({
   data: {
@@ -42,7 +44,13 @@ Page({
     locationAccuracyText: '',
     locationUpdatedText: '',
     nearTip: '',
-    hasLocation: false
+    hasLocation: false,
+    heartText: '',
+    luckySpot: '',
+    crossYearText: '',
+    arrowZoom: false,
+    nightMode: false,
+    stars: []
   },
   _timer: null,
   _compassHandler: null,
@@ -66,7 +74,7 @@ Page({
       this.setData({
         record: null, hasLocation: false, distanceText: '', directionText: '',
         hasDirection: false, compassUnavailable: false, locationNote: '', locating: false,
-        locationAccuracyText: '', locationUpdatedText: '', nearTip: ''
+        locationAccuracyText: '', locationUpdatedText: '', nearTip: '', heartText: '', luckySpot: '', crossYearText: '', nightMode: eggs.isNight(), stars: eggs.isNight() ? STARS : []
       });
       return false;
     }
@@ -79,25 +87,29 @@ Page({
       }),
       hasLocation: geo.isValidLocation(record.latitude, record.longitude),
       spotBig: spotDisplayText(record) || '未填写车位信息',
-      canCopySpot: !!spotDisplayText(record)
+      canCopySpot: !!spotDisplayText(record),
+      luckySpot: eggs.luckySpotOf(record),
+      crossYearText: eggs.crossYearText(record)
     });
     this.refreshTime();
     return true;
   },
 
   onShow() {
+    this._findEnteredAt = Date.now();
     this.cleanup();
     // 重新进入时旧箭头方向已过期，先隐藏，等罗盘新数据再显示
-    this.setData({ hasDirection: false, compassUnavailable: false });
+    this.setData({ hasDirection: false, compassUnavailable: false, arrowZoom: false });
     this._lastCompassAt = 0;
     this.reloadRecord();
     this._timer = setInterval(() => {
       // 罗盘长时间没新数据时隐藏箭头，不拿旧方向误导
       if (this.data.hasDirection && Date.now() - this._lastCompassAt > 10000) {
-        this.setData({ hasDirection: false });
+        this.setData({ hasDirection: false, arrowZoom: false });
       }
       if (this.reloadRecord() && this.data.hasLocation) this.locate();
     }, 30000);
+    if (this.data.record) eggs.noteNightFind();
     if (this.data.record && this.data.hasLocation) {
       this.locate();
       this.startCompass();
@@ -119,6 +131,7 @@ Page({
     }
     if (wx.stopCompass) { try { wx.stopCompass({ fail: () => {} }); } catch (e) {} }
     this._compassHandler = null;
+    if (this.data.arrowZoom) this.setData({ arrowZoom: false });
   },
 
   refreshTime() {
@@ -137,8 +150,13 @@ Page({
       chargingText: chargingInfo(r).text,
       chargingWarningText: chargingInfo(r).warningText,
       chargingFeeText: chargingInfo(r).chargingFeeText,
-      chargingStatus: chargingInfo(r).status
+      chargingStatus: chargingInfo(r).status,
+      heartText: (() => { const h = eggs.heartEgg(r.createdAt); if (h) eggs.markSeen('heart:' + h.minutes); return h ? h.text : ''; })(),
+      crossYearText: eggs.crossYearText(r),
+      nightMode: eggs.isNight(),
+      stars: eggs.isNight() ? STARS : []
     });
+    if (eggs.isNight()) eggs.markSeen('night');
   },
 
   locate() {
@@ -204,7 +222,7 @@ Page({
 
   startCompass() {
     if (!wx.onCompassChange || !wx.startCompass) {
-      this.setData({ hasDirection: false, compassUnavailable: true });
+      this.setData({ hasDirection: false, compassUnavailable: true, arrowZoom: false });
       return;
     }
     if (this._compassHandler) return;
@@ -222,11 +240,11 @@ Page({
       wx.startCompass({
         fail: () => {
           // 无罗盘/罗盘不可用：隐藏箭头并明说，不显示指向正北的假箭头
-          this.setData({ hasDirection: false, compassUnavailable: true });
+          this.setData({ hasDirection: false, compassUnavailable: true, arrowZoom: false });
         }
       });
     } catch (e) {
-      this.setData({ hasDirection: false, compassUnavailable: true });
+      this.setData({ hasDirection: false, compassUnavailable: true, arrowZoom: false });
       return;
     }
     // 罗盘接口没报错但一直没数据（无传感器等）也按不可用处理，箭头保持隐藏
@@ -237,6 +255,18 @@ Page({
         this.setData({ compassUnavailable: true });
       }
     }, 4000);
+  },
+
+
+  // 点击方向标放大/恢复（不用传感器）：放大后保持，再点恢复；罗盘方向照常转动
+  toggleArrowZoom() {
+    if (!this.data.hasDirection) return;
+    const zoom = !this.data.arrowZoom;
+    if (zoom) {
+      eggs.markSeen('arrowzoom');
+      if (wx.vibrateShort) { try { wx.vibrateShort({ type: 'light', fail: () => {} }); } catch (e) {} }
+    }
+    this.setData({ arrowZoom: zoom });
   },
 
   copySpot() {
@@ -311,9 +341,10 @@ Page({
           this.reloadRecord();
           return;
         }
+        const speedFind = eggs.isSpeedFind(this._findEnteredAt, Date.now(), r.createdAt);
         wx.showModal({
-          title: '已结束停车',
-          content: '记录已移入历史。点错了可以撤销，恢复为正在停车。',
+          title: speedFind ? '找车神速！' : '已结束停车',
+          content: (speedFind ? '1 分钟内找到车，彩蛋「找车神速」解锁。' : '') + '记录已移入历史。点错了可以撤销，恢复为正在停车。',
           confirmText: '知道了',
           cancelText: '撤销结束',
           success: (m) => {
@@ -323,6 +354,7 @@ Page({
               this.reloadRecord();
               return;
             }
+            if (speedFind) eggs.markSeen('speedfind');
             this.cleanup();
             this.setData({ record: null });
             this._navTimer = setTimeout(() => wx.switchTab({ url: '/pages/index/index' }), 300);

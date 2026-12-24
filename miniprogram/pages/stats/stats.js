@@ -3,6 +3,7 @@ const { buildStats, buildAtlas, recordFee, monthKey } = require('../../utils/sta
 const { formatDate, formatDuration, formatMoney } = require('../../utils/time');
 const { buildProvinceAtlas } = require('../../utils/chinaMap');
 const { renderChinaCanvas } = require('../../utils/chinaMapDraw');
+const eggs = require('../../utils/eggs');
 
 /**
  * 费用口径与历史页统一（utils/stats.recordFee）：
@@ -31,7 +32,10 @@ Page({
     provinceTotalCount: 34,
     provinceLitNamesText: '',
     provinceProgress: 0,
-    atlasProgress: 0
+    atlasProgress: 0,
+    atlasGold: false,
+    streakBadge: false,
+    parkingMaster: false
   },
   onShow() {
     const history = store.getHistoryRecords();
@@ -74,6 +78,9 @@ Page({
       provinceLitNamesText: provinceAtlas.litNames.join('、'),
       provinceProgress: provinceAtlas.totalCount ? Math.round(provinceAtlas.litCount / provinceAtlas.totalCount * 100) : 0,
       atlasProgress: atlas.totalCount ? Math.round(atlas.litCount / atlas.totalCount * 100) : 0,
+      atlasGold: eggs.atlasGold(atlas.litCount),
+      streakBadge: eggs.streakInfo(allRecords).badge,
+      parkingMaster: eggs.parkingMasterBadge(allRecords),
       atlasLitCount: atlas.litCount,
       atlasTotalCount: atlas.totalCount,
       atlasPlaces: atlas.places.map((p) => Object.assign({}, p, {

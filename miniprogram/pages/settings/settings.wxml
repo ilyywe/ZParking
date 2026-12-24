@@ -52,7 +52,10 @@
   </view>
 
   <view class="card list-card">
-    <view class="list-row list-row-first" bindtap="goAbout">
+    <view class="list-row list-row-first" bindtap="goEggs">
+      <text>彩蛋图鉴</text><text class="eggs-entry-count">{{eggUnlocked}}/{{eggTotal}} 已解锁</text><text class="list-arrow">›</text>
+    </view>
+    <view class="list-row" bindtap="goAbout">
       <text>功能与隐私说明</text><text class="list-arrow">›</text>
     </view>
     <button class="list-row share-row" open-type="share">

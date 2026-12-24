@@ -1,4 +1,38 @@
 <view class="container">
+  <!-- 节日彩蛋：只在节日当天，粒子不挡操作且下落后淡出 -->
+  <view class="festival-layer festival-theme-{{festival.theme}}" wx:if="{{festival}}">
+    <view class="festival-moon" wx:if="{{festival.theme === 'moon'}}"><view class="festival-moon-halo"></view></view>
+    <view wx:for="{{festivalParticles}}" wx:key="key" class="{{item.className}}" style="{{item.style}}">{{item.text}}</view>
+  </view>
+  <!-- 彩蛋庆祝：烟花层不挡操作，横幅点一下关闭，约 4.6 秒自动消失 -->
+  <view class="fireworks" wx:if="{{fireworksVisible}}">
+    <view wx:for="{{fireworksParticles}}" wx:key="key" class="{{item.className}}" style="{{item.style}}"></view>
+  </view>
+  <view class="egg-banner egg-banner-{{eggBanner.kind}} {{eggBanner.showCar ? 'egg-banner-has-car' : ''}} {{eggClosing ? 'egg-banner-closing' : ''}}" wx:if="{{eggBanner}}" bindtap="dismissEgg">
+    <view class="egg-banner-glow egg-banner-glow-a"></view>
+    <view class="egg-banner-glow egg-banner-glow-b"></view>
+    <view class="egg-banner-main">
+      <view class="egg-medallion"><text class="egg-medallion-icon">{{eggBanner.icon}}</text></view>
+      <view class="egg-banner-copy">
+        <view class="egg-banner-kicker">停车小惊喜</view>
+        <view class="egg-banner-title">{{eggBanner.title}}</view>
+        <view class="egg-banner-line" wx:for="{{eggBanner.lines}}" wx:key="*this"><text class="egg-banner-dot"></text><text>{{item}}</text></view>
+      </view>
+      <view class="egg-banner-close">×</view>
+    </view>
+    <view class="egg-car-track" wx:if="{{eggBanner.showCar}}">
+      <view class="egg-road"></view>
+      <view class="egg-car egg-car-driving {{carHonking ? 'egg-car-honking' : ''}}" catchlongpress="honkCar">
+        <view class="egg-honk-bubble" wx:if="{{carHonking}}">滴滴！</view>
+        <view class="egg-car-beam"></view>
+        <view class="egg-car-cabin"><view class="egg-car-window egg-car-window-front"></view><view class="egg-car-window egg-car-window-back"></view></view>
+        <view class="egg-car-body"><view class="egg-car-light"></view><view class="egg-car-door"></view></view>
+        <view class="egg-car-wheel egg-car-wheel-back"><view class="egg-car-hub"></view></view>
+        <view class="egg-car-wheel egg-car-wheel-front"><view class="egg-car-hub"></view></view>
+      </view>
+    </view>
+    <view class="egg-banner-progress"></view>
+  </view>
 
   <!-- 状态卡 -->
   <view class="card status-card">
@@ -8,8 +42,11 @@
         <view class="muted" wx:if="{{activeRecords.length}}">共 {{activeRecords.length}} 个停车记录，回来点「一键找车」</view>
         <view class="muted status-desc" wx:else>停好车记一下，找车不迷路</view>
       </view>
-      <view class="status-tags" wx:if="{{testMode}}">
-        <text class="tag tag-warn">开发测试模式</text>
+      <view class="status-tags" wx:if="{{testMode || streakBadge || parkingMaster || festival}}">
+        <text class="tag tag-warn" wx:if="{{testMode}}">开发测试模式</text>
+        <view class="tag festival-tag festival-tag-{{festival.theme}}" wx:if="{{festival}}"><text class="festival-tag-icon">{{festival.icon}}</text><text>{{festival.greeting}}</text></view>
+        <view class="tag egg-master-tag" wx:if="{{parkingMaster}}"><text class="egg-medal-mini">★</text><text>停车达人</text></view>
+        <view class="tag egg-streak-tag" wx:if="{{streakBadge}}"><text class="egg-medal-mini">★</text><text>连续记录7天</text></view>
       </view>
     </view>
     <button class="btn-primary big-btn" wx:if="{{!formVisible && !activeRecords.length}}" bindtap="startCreate">记录停车位置</button>
@@ -30,8 +67,8 @@
   <!-- 当前记录详情 -->
   <view class="card" wx:if="{{selected && !formVisible}}">
     <view class="detail-title">{{selected.title}}</view>
-    <view class="detail-spot" wx:if="{{selected.spotText}}">{{selected.spotText}}</view>
-    <view class="detail-spot muted-spot" wx:else>未填写车位信息</view>
+    <view class="detail-spot" wx:if="{{selected.spotText}}">{{selected.spotText}}<text class="lucky-badge" wx:if="{{selected.luckySpot}}"><text class="lucky-spark">★</text>好车位 {{selected.luckySpot}}</text><text class="cross-year-badge" wx:if="{{selected.crossYearText}}">{{selected.crossYearText}}</text></view>
+    <view class="detail-spot muted-spot" wx:else>未填写车位信息<text class="cross-year-badge" wx:if="{{selected.crossYearText}}">{{selected.crossYearText}}</text></view>
 
     <view class="detail-rows">
       <view class="detail-row">
@@ -40,7 +77,7 @@
       </view>
       <view class="detail-row">
         <text class="detail-label">已停时长</text>
-        <text class="detail-strong">{{selected.durationText}}</text>
+        <view class="detail-duration"><text class="detail-strong">{{selected.durationText}}</text><view class="heart-egg" wx:if="{{selected.heartText}}"><text class="heart-icon">♥</text><text>{{selected.heartText}}</text></view></view>
       </view>
       <view class="detail-row" wx:if="{{selected.chargeText}}">
         <text class="detail-label">停车类型</text>
@@ -283,9 +320,10 @@
   <button class="btn-ghost big-btn" wx:if="{{!formVisible && activeRecords.length && (premium || showPremiumFeatures)}}" bindtap="startCreate">再记一个停车位置</button>
 
   <!-- 停车场图鉴/省份地图预览：首页中下部展示，点进图鉴详情 -->
-  <view class="card atlas-preview" wx:if="{{!formVisible}}" bindtap="goAtlas" hover-class="atlas-preview-press">
+  <view class="card atlas-preview {{atlasGold ? 'atlas-gold' : ''}}" wx:if="{{!formVisible}}" bindtap="goAtlas" hover-class="atlas-preview-press">
     <view class="atlas-preview-head">
       <view class="card-title atlas-preview-title">停车场图鉴</view>
+      <view class="atlas-gold-badge" wx:if="{{atlasGold}}"><text class="atlas-gold-star">★</text><text>金边徽章</text></view>
       <text class="atlas-preview-more">查看详情 ›</text>
     </view>
     <view class="atlas-metrics">
@@ -307,7 +345,20 @@
     <view class="muted atlas-preview-names" wx:elif="{{atlasLitNamesText}}">{{atlasLitNamesText}}{{atlasLitCount > 4 ? ' 等' : ''}}</view>
     <view class="muted atlas-preview-names" wx:else>带定位记录一次停车，去过的停车场和省份会在这里逐个点亮。</view>
     <canvas type="2d" id="provinceCanvasMini" class="province-canvas-mini" bindtap="goAtlas"></canvas>
-    <view class="muted atlas-preview-note">中国省份示意图，非测绘地图</view>
+    <view class="atlas-car-row">
+      <view class="egg-car-mascot" catchlongpress="honkCar">
+        <view class="egg-car egg-car-mini {{carHonking ? 'egg-car-honking' : ''}}">
+          <view class="egg-honk-bubble" wx:if="{{carHonking}}">滴滴！</view>
+          <view class="egg-car-beam"></view>
+          <view class="egg-car-cabin"><view class="egg-car-window egg-car-window-front"></view><view class="egg-car-window egg-car-window-back"></view></view>
+          <view class="egg-car-body"><view class="egg-car-light"></view><view class="egg-car-door"></view></view>
+          <view class="egg-car-wheel egg-car-wheel-back"><view class="egg-car-hub"></view></view>
+          <view class="egg-car-wheel egg-car-wheel-front"><view class="egg-car-hub"></view></view>
+        </view>
+        <view class="egg-car-road-mini"></view>
+      </view>
+      <view class="muted atlas-preview-note">中国省份示意图，非测绘地图 · 长按小车试试</view>
+    </view>
   </view>
 
   <!-- 分享前确认：明确提示含精确位置 -->

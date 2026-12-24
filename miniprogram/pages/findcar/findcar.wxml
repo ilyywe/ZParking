@@ -1,4 +1,8 @@
-<view class="container">
+<view class="container {{nightMode ? 'night' : ''}}">
+  <view class="star-field" wx:if="{{nightMode}}">
+    <view wx:for="{{stars}}" wx:key="key" class="{{item.className}}" style="{{item.style}}"></view>
+    <view class="night-moon"><view class="night-moon-halo"></view></view><view class="shooting-star"></view>
+  </view>
   <view class="card empty" wx:if="{{!record}}">
     <view class="empty-title">没有可找的停车记录</view>
     <view>先在首页记录停车位置，再回来一键找车。</view>
@@ -7,9 +11,10 @@
   <block wx:else>
     <view class="card find-head">
       <view class="muted">{{record.parkingName || record.locationName || '停车位置'}}</view>
-      <view class="spot-big">{{spotBig}}</view>
+      <view class="spot-big">{{spotBig}}<text class="lucky-badge" wx:if="{{luckySpot}}"><text class="lucky-spark">★</text>好车位 {{luckySpot}}</text></view>
+      <view class="cross-year-row" wx:if="{{crossYearText}}"><text class="cross-year-badge">{{crossYearText}}</text></view>
       <view class="vehicle-line" wx:if="{{record.vehicleName}}">{{record.vehicleName}}<text wx:if="{{record.vehiclePlateTail}}"> · 车牌尾号 {{record.vehiclePlateTail}}</text><text wx:if="{{record.vehicleColor}}"> · {{record.vehicleColor}}</text></view>
-      <view class="time-line">已停 {{durationText}}<text wx:if="{{chargeText}}"> · {{chargeText}}</text><text wx:if="{{feeText}}"> · 预估费用 {{feeText}}</text></view>
+      <view class="time-line"><text>已停 {{durationText}}</text><view class="heart-egg" wx:if="{{heartText}}"><text class="heart-icon">♥</text><text>{{heartText}}</text></view><text wx:if="{{chargeText}}">· {{chargeText}}</text><text wx:if="{{feeText}}">· 预估费用 {{feeText}}</text></view>
       <view class="free-line free-{{freeState}}" wx:if="{{freeText}}">{{freeText}}</view>
       <view class="time-line" wx:if="{{chargingText}}">充电：{{chargingText}}</view>
       <view class="time-line" wx:if="{{chargingFeeText}}">{{chargingFeeText}}（与停车费分开）</view>
@@ -19,7 +24,8 @@
     <view class="card direction-card" wx:if="{{distanceText || locationNote}}">
       <view class="arrow-wrap" wx:if="{{distanceText}}">
         <!-- 无罗盘数据时隐藏箭头，不显示指向正北的假方向 -->
-        <view class="arrow" wx:if="{{hasDirection}}" style="transform: rotate({{arrowDeg}}deg);">⬆</view>
+        <view class="arrow-stage {{arrowZoom ? 'arrow-stage-zoom' : ''}}" hover-class="arrow-stage-press" hover-stay-time="120" wx:if="{{hasDirection}}" bindtap="toggleArrowZoom"><view class="arrow-ring"></view><view class="arrow" style="transform: rotate({{arrowDeg}}deg);">⬆</view></view>
+        <view class="arrow-zoom-hint" wx:if="{{hasDirection}}">{{arrowZoom ? '方向已放大，跟着箭头走 · 再点恢复' : '点方向标可放大'}}</view>
         <view class="distance-text">距车约 {{distanceText}}</view>
         <view class="muted" wx:if="{{directionText}}">车在你的{{directionText}}方向{{hasDirection ? '，箭头随手机朝向转动' : ''}}</view>
         <view class="muted" wx:if="{{compassUnavailable && !hasDirection}}">罗盘不可用，不显示方向箭头，请按距离和车位信息找车。</view>

@@ -1,0 +1,55 @@
+<view class="container eggs-page">
+  <!-- 头部总览 -->
+  <view class="eggs-hero {{allUnlocked ? 'eggs-hero-all' : ''}}">
+    <view class="eggs-hero-stars">
+      <view class="hero-star hs1"></view><view class="hero-star hs2"></view>
+      <view class="hero-star hs3"></view><view class="hero-star hs4"></view>
+      <view class="hero-star hs5"></view><view class="hero-star hs6"></view>
+    </view>
+    <view class="eggs-hero-title">{{allUnlocked ? '彩蛋全收集，太厉害了' : '停车彩蛋图鉴'}}</view>
+    <view class="eggs-hero-sub">已解锁 {{totalUnlocked}} / {{totalAll}} 个 · 未解锁的只给线索，自己探索更有意思</view>
+    <view class="eggs-hero-progress">
+      <view class="eggs-hero-progress-fill" style="width:{{progress}}%"></view>
+    </view>
+    <view class="eggs-hero-meta">
+      <text>主彩蛋 {{unlockedCount}}/{{totalCount}}</text>
+      <text>节日彩蛋 {{festivalUnlocked}}/{{festivalTotal}}</text>
+    </view>
+  </view>
+
+  <!-- 主彩蛋 -->
+  <view class="eggs-section-title">主彩蛋</view>
+  <view class="egg-grid">
+    <view wx:for="{{items}}" wx:key="key"
+      class="egg-card {{item.unlocked ? 'egg-unlocked theme-' + item.theme : 'egg-locked'}}"
+      style="animation-delay:{{item.delay}}ms">
+      <view class="egg-medallion"><text>{{item.icon}}</text></view>
+      <view class="egg-name">{{item.name}}</view>
+      <block wx:if="{{item.unlocked}}">
+        <view class="egg-detail">{{item.detail}}</view>
+        <view class="egg-date" wx:if="{{item.dateText}}">{{item.dateText}} 解锁</view>
+      </block>
+      <block wx:else>
+        <view class="egg-clue">{{item.clue}}</view>
+        <view class="egg-progress" wx:if="{{item.showProgress}}">
+          <view class="egg-progress-fill" style="width:{{item.progress}}%"></view>
+        </view>
+        <view class="egg-progress-tip" wx:if="{{item.showProgress}}">已经在路上了</view>
+      </block>
+    </view>
+  </view>
+
+  <!-- 节日彩蛋：只显示已遇见的，未遇见只给季节线索 -->
+  <view class="eggs-section-title">节日彩蛋<text class="eggs-section-sub">只在节日当天出现</text></view>
+  <view class="fest-grid">
+    <view wx:for="{{festivalItems}}" wx:key="key"
+      class="fest-card {{item.unlocked ? 'fest-unlocked theme-' + item.theme : 'fest-locked'}}">
+      <view class="fest-medallion"><text>{{item.icon}}</text></view>
+      <view class="fest-name">{{item.name}}</view>
+      <view class="fest-clue">{{item.clue}}</view>
+      <view class="fest-date" wx:if="{{item.unlocked && item.dateText}}">{{item.dateText}}</view>
+    </view>
+  </view>
+
+  <view class="eggs-foot">彩蛋都和停车有关，正常记录、找车时自然遇见，不用刻意刷。</view>
+</view>

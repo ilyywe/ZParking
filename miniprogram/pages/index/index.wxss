@@ -365,3 +365,350 @@
 .atlas-preview-names { margin-top: 6rpx; }
 .province-canvas-mini { width: 100%; height: 420rpx; margin-top: 18rpx; border-radius: 18rpx; }
 .atlas-preview-note { margin-top: 10rpx; font-size: 22rpx; }
+
+/* ---- 彩蛋：烟花 / 横幅 / 小车 / 节日 ---- */
+.fireworks {
+  position: fixed;
+  left: 0;
+  right: 0;
+  top: 0;
+  height: 680rpx;
+  pointer-events: none;
+  z-index: 98;
+  overflow: hidden;
+  background:
+    radial-gradient(circle at 24% 34%, rgba(91,140,255,0.16), rgba(91,140,255,0) 24%),
+    radial-gradient(circle at 53% 22%, rgba(139,124,255,0.15), rgba(139,124,255,0) 25%),
+    radial-gradient(circle at 79% 38%, rgba(251,191,36,0.13), rgba(251,191,36,0) 23%);
+}
+.firework-core {
+  position: absolute;
+  width: 18rpx;
+  height: 18rpx;
+  margin: -9rpx 0 0 -9rpx;
+  border: 3rpx solid #5b8cff;
+  border-radius: 50%;
+  opacity: 0;
+  animation: firework-core 0.85s ease-out both;
+}
+@keyframes firework-core {
+  0% { opacity: 0; transform: scale(0.25); }
+  24% { opacity: 1; }
+  100% { opacity: 0; transform: scale(5.2); }
+}
+.firework-ray {
+  position: absolute;
+  width: 46rpx;
+  height: 6rpx;
+  margin-top: -3rpx;
+  border-radius: 999rpx;
+  opacity: 0;
+  transform-origin: left center;
+  animation: firework-ray 1.45s cubic-bezier(0.12,0.72,0.24,1) both;
+}
+@keyframes firework-ray {
+  0% { opacity: 0; transform: rotate(var(--rot)) translateX(8rpx) scaleX(0.25); }
+  16% { opacity: 1; }
+  68% { opacity: 0.96; }
+  100% { opacity: 0; transform: rotate(var(--rot)) translateX(var(--dist)) scaleX(1.08); }
+}
+.firework-spark {
+  position: absolute;
+  margin: -5rpx 0 0 -5rpx;
+  border-radius: 50%;
+  opacity: 0;
+  animation: firework-spark 1.65s cubic-bezier(0.12,0.72,0.24,1) both;
+}
+@keyframes firework-spark {
+  0% { opacity: 0; transform: translate(0,0) scale(0.45); }
+  18% { opacity: 1; transform: translate(calc(var(--dx) * 0.55), calc(var(--dy) * 0.55)) scale(1.12); }
+  72% { opacity: 0.95; transform: translate(var(--dx), var(--dy)) scale(0.92); }
+  100% { opacity: 0; transform: translate(var(--dx2), var(--dy2)) scale(0.55); }
+}
+
+.egg-banner {
+  position: relative;
+  overflow: hidden;
+  margin-bottom: 24rpx;
+  padding: 30rpx 30rpx 34rpx;
+  border: 2rpx solid rgba(255,255,255,0.38);
+  border-radius: 28rpx;
+  background: linear-gradient(125deg, #3d5be0 0%, #4f6df5 46%, #7b61ff 100%);
+  color: #ffffff;
+  box-shadow: 0 16rpx 38rpx rgba(79,109,245,0.34), inset 0 2rpx 0 rgba(255,255,255,0.38);
+  animation: egg-banner-in 0.55s cubic-bezier(0.2,1.25,0.35,1) both;
+}
+.egg-banner-atlas, .egg-banner-master { background: linear-gradient(125deg, #713f12 0%, #a16207 48%, #d97706 100%); box-shadow: 0 16rpx 38rpx rgba(161,98,7,0.34), inset 0 2rpx 0 rgba(255,255,255,0.4); }
+.egg-banner-lucky { background: linear-gradient(125deg, #b45309 0%, #f59e0b 52%, #fbbf24 100%); box-shadow: 0 16rpx 38rpx rgba(245,158,11,0.36), inset 0 2rpx 0 rgba(255,255,255,0.45); }
+.egg-banner-streak { background: linear-gradient(125deg, #0f766e 0%, #14b8a6 48%, #4f6df5 112%); box-shadow: 0 16rpx 38rpx rgba(20,184,166,0.3), inset 0 2rpx 0 rgba(255,255,255,0.38); }
+.egg-banner-night { background: linear-gradient(125deg, #0f1d42 0%, #1e3268 58%, #334e9e 100%); box-shadow: 0 16rpx 38rpx rgba(15,29,66,0.38), inset 0 2rpx 0 rgba(255,255,255,0.28); }
+.egg-banner-closing { animation: egg-banner-out 0.28s ease-in both; }
+@keyframes egg-banner-in { from { opacity: 0; transform: translateY(-22rpx) scale(0.965); } to { opacity: 1; transform: translateY(0) scale(1); } }
+@keyframes egg-banner-out { from { opacity: 1; transform: translateY(0) scale(1); } to { opacity: 0; transform: translateY(-16rpx) scale(0.975); } }
+.egg-banner-glow { position: absolute; border-radius: 50%; pointer-events: none; }
+.egg-banner-glow-a { width: 300rpx; height: 300rpx; right: -110rpx; top: -170rpx; background: radial-gradient(circle, rgba(255,255,255,0.34), rgba(255,255,255,0) 68%); }
+.egg-banner-glow-b { width: 240rpx; height: 240rpx; left: -100rpx; bottom: -160rpx; background: radial-gradient(circle, rgba(255,255,255,0.22), rgba(255,255,255,0) 68%); }
+.egg-banner-main { position: relative; display: flex; align-items: flex-start; gap: 20rpx; z-index: 2; }
+.egg-medallion {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 76rpx;
+  height: 76rpx;
+  border: 2rpx solid rgba(255,255,255,0.52);
+  border-radius: 24rpx;
+  background: linear-gradient(145deg, rgba(255,255,255,0.34), rgba(255,255,255,0.12));
+  box-shadow: inset 0 2rpx 0 rgba(255,255,255,0.5), 0 8rpx 20rpx rgba(31,39,51,0.18);
+  animation: egg-medallion-pop 0.65s cubic-bezier(0.2,1.5,0.4,1) 0.08s both;
+}
+@keyframes egg-medallion-pop { from { opacity: 0; transform: rotate(-14deg) scale(0.6); } to { opacity: 1; transform: rotate(0) scale(1); } }
+.egg-medallion-icon { font-size: 38rpx; font-weight: 800; line-height: 1; text-shadow: 0 3rpx 10rpx rgba(0,0,0,0.18); }
+.egg-banner-copy { flex: 1 1 auto; min-width: 0; }
+.egg-banner-kicker { font-size: 22rpx; font-weight: 700; letter-spacing: 4rpx; opacity: 0.78; line-height: 1.3; }
+.egg-banner-title { margin-top: 4rpx; font-size: 36rpx; font-weight: 800; line-height: 1.32; word-break: break-word; text-shadow: 0 2rpx 8rpx rgba(31,39,51,0.14); }
+.egg-banner-line { display: flex; align-items: flex-start; gap: 10rpx; margin-top: 9rpx; font-size: 27rpx; line-height: 1.45; opacity: 0.94; word-break: break-word; }
+.egg-banner-dot { flex: 0 0 auto; width: 9rpx; height: 9rpx; margin-top: 14rpx; border-radius: 50%; background: rgba(255,255,255,0.9); box-shadow: 0 0 10rpx rgba(255,255,255,0.8); }
+.egg-banner-close {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 48rpx;
+  height: 48rpx;
+  border-radius: 50%;
+  background: rgba(255,255,255,0.16);
+  font-size: 34rpx;
+  line-height: 1;
+}
+.egg-banner-progress {
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  height: 6rpx;
+  width: 100%;
+  border-radius: 999rpx;
+  background: linear-gradient(90deg, rgba(255,255,255,0.92), rgba(255,255,255,0.45));
+  transform-origin: left center;
+  animation: egg-banner-progress 4.6s linear both;
+}
+@keyframes egg-banner-progress { from { transform: scaleX(1); } to { transform: scaleX(0); } }
+.egg-banner-has-car { padding-bottom: 104rpx; }
+.egg-car-track { position: absolute; left: 24rpx; right: 24rpx; bottom: 18rpx; height: 70rpx; pointer-events: none; z-index: 1; }
+.egg-road {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 2rpx;
+  height: 5rpx;
+  border-radius: 999rpx;
+  background: repeating-linear-gradient(90deg, rgba(255,255,255,0.78) 0 34rpx, rgba(255,255,255,0) 34rpx 58rpx);
+  opacity: 0.72;
+}
+.egg-car-driving { position: absolute; bottom: 6rpx; left: -20%; pointer-events: auto; animation: egg-car-drive 3.1s cubic-bezier(0.22,0.75,0.28,1) 0.15s both; }
+@keyframes egg-car-drive {
+  0% { left: -20%; transform: translateY(0) rotate(0deg); }
+  18% { transform: translateY(-3rpx) rotate(-0.6deg); }
+  36% { transform: translateY(1rpx) rotate(0.4deg); }
+  58% { transform: translateY(-3rpx) rotate(-0.4deg); }
+  82% { left: 72%; transform: translateY(0) rotate(0deg); }
+  100% { left: 82%; transform: translateY(0) rotate(0deg); }
+}
+.egg-car-driving .egg-car-wheel, .egg-car-honking .egg-car-wheel { animation: egg-wheel-spin 0.72s linear infinite; }
+@keyframes egg-wheel-spin { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
+.egg-car-honking { animation: egg-car-honk 0.18s ease-in-out 5 alternate; }
+.egg-car-driving.egg-car-honking { animation: egg-car-drive 3.1s cubic-bezier(0.22,0.75,0.28,1) 0.15s both, egg-car-honk 0.18s ease-in-out 5 alternate; }
+@keyframes egg-car-honk { from { margin-bottom: 0; } to { margin-bottom: 7rpx; } }
+.egg-honk-bubble {
+  position: absolute;
+  left: 52rpx;
+  top: -48rpx;
+  z-index: 3;
+  padding: 7rpx 16rpx;
+  border-radius: 999rpx;
+  background: #ffffff;
+  color: #3d5be0;
+  font-size: 24rpx;
+  font-weight: 800;
+  line-height: 1.2;
+  white-space: nowrap;
+  box-shadow: 0 8rpx 20rpx rgba(31,39,51,0.2);
+  animation: egg-badge-pop 0.35s cubic-bezier(0.2,1.5,0.4,1) both;
+}
+.egg-honk-bubble::after {
+  content: '';
+  position: absolute;
+  left: 24rpx;
+  bottom: -8rpx;
+  width: 16rpx;
+  height: 16rpx;
+  background: #ffffff;
+  transform: rotate(45deg);
+}
+.detail-duration { display: flex; align-items: center; justify-content: flex-end; flex-wrap: wrap; gap: 12rpx; min-width: 0; text-align: right; }
+.detail-spot .cross-year-badge { margin-left: 14rpx; vertical-align: 5rpx; }
+
+.atlas-car-row { display: flex; align-items: flex-end; justify-content: space-between; gap: 20rpx; margin-top: 24rpx; }
+.egg-car-mascot { position: relative; flex: 0 0 auto; width: 132rpx; height: 76rpx; padding-top: 8rpx; box-sizing: border-box; }
+.egg-car-mini { transform: scale(0.86); transform-origin: left bottom; }
+.egg-car-road-mini {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 1rpx;
+  height: 5rpx;
+  border-radius: 999rpx;
+  background: repeating-linear-gradient(90deg, #c7d2fe 0 30rpx, rgba(199,210,254,0) 30rpx 52rpx);
+}
+.atlas-car-row .atlas-preview-note { flex: 1 1 auto; min-width: 0; margin-top: 0; text-align: right; line-height: 1.5; }
+
+/* 节日层 */
+.festival-layer { position: fixed; left: 0; right: 0; top: 0; height: 900rpx; overflow: hidden; pointer-events: none; z-index: 97; }
+.festival-piece { position: absolute; top: -90rpx; opacity: 0; animation-name: festival-fall; animation-timing-function: ease-in; animation-fill-mode: both; }
+@keyframes festival-fall {
+  0% { opacity: 0; transform: translate3d(0,-30rpx,0) rotate(0deg); }
+  10% { opacity: 1; }
+  72% { opacity: 1; }
+  100% { opacity: 0; transform: translate3d(var(--sway), 860rpx, 0) rotate(var(--spin)); }
+}
+.festival-packet {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 54rpx;
+  height: 74rpx;
+  border: 2rpx solid rgba(253,230,138,0.9);
+  border-radius: 10rpx;
+  background: linear-gradient(160deg, #ef4444, #b91c1c 72%);
+  color: #fde68a;
+  font-size: 30rpx;
+  font-weight: 800;
+  line-height: 1;
+  box-shadow: 0 10rpx 24rpx rgba(185,28,28,0.28), inset 0 0 0 4rpx rgba(253,230,138,0.18);
+}
+.festival-snow { color: #ffffff; line-height: 1; text-shadow: 0 2rpx 10rpx rgba(79,109,245,0.42), 0 0 16rpx rgba(255,255,255,0.9); }
+.festival-moon-star {
+  top: auto;
+  border-radius: 50%;
+  background: #fde68a;
+  box-shadow: 0 0 16rpx rgba(253,230,138,0.95);
+  animation-name: festival-star-twinkle;
+  animation-timing-function: ease-in-out;
+  animation-iteration-count: infinite;
+  animation-direction: alternate;
+}
+@keyframes festival-star-twinkle { from { opacity: 0.25; transform: scale(0.72); } to { opacity: 1; transform: scale(1.28); } }
+.festival-moon {
+  position: absolute;
+  right: 54rpx;
+  top: 44rpx;
+  width: 104rpx;
+  height: 104rpx;
+  border-radius: 50%;
+  background: radial-gradient(circle at 36% 34%, #fffbeb, #fde68a 58%, #f59e0b 112%);
+  box-shadow: 0 0 54rpx rgba(253,230,138,0.72), 0 0 120rpx rgba(251,191,36,0.34);
+  opacity: 0.94;
+  animation: festival-moon-breathe 4.6s ease-in-out infinite alternate;
+}
+.festival-moon-halo { position: absolute; left: -34rpx; right: -34rpx; top: -34rpx; bottom: -34rpx; border: 2rpx solid rgba(253,230,138,0.36); border-radius: 50%; }
+@keyframes festival-moon-breathe { from { transform: scale(1); } to { transform: scale(1.045); } }
+.festival-tag { gap: 7rpx; min-height: 48rpx; padding: 5rpx 16rpx 5rpx 9rpx; font-weight: 800; }
+.festival-tag-icon { display: inline-flex; align-items: center; justify-content: center; width: 34rpx; height: 34rpx; border-radius: 50%; color: #ffffff; font-size: 21rpx; line-height: 1; }
+.festival-lantern {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 58rpx;
+  height: 48rpx;
+  border: 2rpx solid rgba(253,230,138,0.9);
+  border-radius: 50%;
+  background: radial-gradient(circle at 50% 38%, #fdba74, #ea580c 62%, #c2410c);
+  color: #fff7ed !important;
+  font-size: 24rpx;
+  font-weight: 800;
+  line-height: 1;
+  box-shadow: 0 0 26rpx rgba(249,115,22,0.55), inset 0 0 0 5rpx rgba(255,247,237,0.16);
+}
+.festival-lantern::before, .festival-lantern::after {
+  content: '';
+  position: absolute;
+  left: 50%;
+  width: 18rpx;
+  height: 7rpx;
+  margin-left: -9rpx;
+  border-radius: 3rpx;
+  background: #fbbf24;
+}
+.festival-lantern::before { top: -8rpx; }
+.festival-lantern::after { bottom: -8rpx; }
+.festival-heart, .festival-flower, .festival-leaf, .festival-star {
+  line-height: 1;
+  text-shadow: 0 4rpx 14rpx rgba(31,39,51,0.16);
+}
+.festival-rain { width: 4rpx; height: 58rpx; border-radius: 999rpx; opacity: 0; }
+.festival-confetti { width: 16rpx; height: 28rpx; border-radius: 4rpx; box-shadow: 0 4rpx 10rpx rgba(31,39,51,0.14); }
+.festival-balloon {
+  width: 42rpx;
+  height: 52rpx;
+  border-radius: 50% 50% 48% 48%;
+  box-shadow: inset -8rpx -8rpx 0 rgba(0,0,0,0.08), inset 7rpx 8rpx 0 rgba(255,255,255,0.28), 0 9rpx 18rpx rgba(31,39,51,0.16);
+}
+.festival-balloon::after {
+  content: '';
+  position: absolute;
+  left: 50%;
+  top: 52rpx;
+  width: 2rpx;
+  height: 34rpx;
+  background: rgba(100,116,139,0.55);
+  transform: translateX(-50%) rotate(4deg);
+}
+.festival-pumpkin {
+  width: 48rpx;
+  height: 42rpx;
+  border-radius: 50%;
+  box-shadow: inset -10rpx 0 0 rgba(0,0,0,0.1), inset 10rpx 0 0 rgba(255,255,255,0.14), 0 9rpx 18rpx rgba(124,45,18,0.24);
+}
+.festival-pumpkin::before {
+  content: '';
+  position: absolute;
+  left: 50%;
+  top: -11rpx;
+  width: 10rpx;
+  height: 15rpx;
+  margin-left: -5rpx;
+  border-radius: 4rpx 7rpx 3rpx 3rpx;
+  background: #15803d;
+  transform: rotate(9deg);
+}
+.festival-coin {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 48rpx;
+  height: 48rpx;
+  border: 3rpx solid #fde68a;
+  border-radius: 50%;
+  background: radial-gradient(circle at 36% 32%, #fef3c7, #fbbf24 58%, #d97706);
+  color: #92400e !important;
+  font-size: 25rpx;
+  font-weight: 900;
+  line-height: 1;
+  box-shadow: 0 9rpx 20rpx rgba(217,119,6,0.3), inset 0 0 0 4rpx rgba(255,251,235,0.42);
+}
+.festival-tag-packet, .festival-tag-lantern { background: #fff1f2; border: 2rpx solid #fecdd3; color: #b91c1c; }
+.festival-tag-packet .festival-tag-icon, .festival-tag-lantern .festival-tag-icon { background: linear-gradient(145deg, #ef4444, #b91c1c); color: #fde68a; }
+.festival-tag-snow { background: #ecfdf5; border: 2rpx solid #a7f3d0; color: #047857; }
+.festival-tag-snow .festival-tag-icon { background: linear-gradient(145deg, #10b981, #047857); }
+.festival-tag-moon, .festival-tag-coin { background: #fffbeb; border: 2rpx solid #fde68a; color: #92400e; }
+.festival-tag-moon .festival-tag-icon, .festival-tag-coin .festival-tag-icon { background: linear-gradient(145deg, #fbbf24, #d97706); }
+.festival-tag-heart, .festival-tag-flower { background: #fdf2f8; border: 2rpx solid #fbcfe8; color: #be185d; }
+.festival-tag-heart .festival-tag-icon, .festival-tag-flower .festival-tag-icon { background: linear-gradient(145deg, #f472b6, #db2777); }
+.festival-tag-leaf { background: #f0fdf4; border: 2rpx solid #bbf7d0; color: #15803d; }
+.festival-tag-leaf .festival-tag-icon { background: linear-gradient(145deg, #22c55e, #15803d); }
+.festival-tag-rain { background: #f0f9ff; border: 2rpx solid #bae6fd; color: #0369a1; }
+.festival-tag-rain .festival-tag-icon { background: linear-gradient(145deg, #38bdf8, #0284c7); }
+.festival-tag-confetti, .festival-tag-star, .festival-tag-balloon { background: #eef2ff; border: 2rpx solid #c7d2fe; color: #4338ca; }
+.festival-tag-confetti .festival-tag-icon, .festival-tag-star .festival-tag-icon, .festival-tag-balloon .festival-tag-icon { background: linear-gradient(145deg, #818cf8, #4f46e5); }
+.festival-tag-pumpkin { background: #fff7ed; border: 2rpx solid #fed7aa; color: #c2410c; }
+.festival-tag-pumpkin .festival-tag-icon { background: linear-gradient(145deg, #fb923c, #ea580c); }

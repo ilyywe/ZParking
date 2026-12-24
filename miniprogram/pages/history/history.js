@@ -6,6 +6,7 @@ const geo = require('../../utils/geo');
 const { formatDateTime, formatDuration, calcFee, formatMoney } = require('../../utils/time');
 const { filterHistory, spotDisplayText, chargingInfo } = require('../../utils/features');
 const { recordFee } = require('../../utils/stats');
+const eggs = require('../../utils/eggs');
 
 const PAGE_SIZE = 10;
 
@@ -46,6 +47,7 @@ function decorate(r, feeSettings) {
     chargeText: chargeType === 'free' ? '免费停车' : chargeType === 'paid' ? '收费停车' : '',
     chargingText: chargingInfo(r).text,
     chargingFeeText: chargingInfo(r).chargingFeeText,
+    crossYearText: eggs.crossYearText(r),
     vehicleText: r.vehicleName ? r.vehicleName + (r.vehiclePlateTail ? ' · 车牌尾号 ' + r.vehiclePlateTail : '') + (r.vehicleColor ? ' · ' + r.vehicleColor : '') : '',
     photoItems: (r.photos || []).map((photo) => ({ path: photo, annotated: isAnnotatedPhoto(r, photo) })),
     hasLocation

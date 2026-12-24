@@ -11,7 +11,8 @@
     "pages/shared/shared",
     "pages/backup/backup",
     "pages/vehicle-edit/vehicle-edit",
-    "pages/favorite-edit/favorite-edit"
+    "pages/favorite-edit/favorite-edit",
+    "pages/eggs/eggs"
   ],
   "window": {
     "navigationBarTitleText": "ZParking",

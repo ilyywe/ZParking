@@ -2,6 +2,7 @@ const config = require('../../config/index');
 const store = require('../../utils/store');
 const ad = require('../../utils/ad');
 const photosUtil = require('../../utils/photos');
+const eggs = require('../../utils/eggs');
 
 Page({
   data: {
@@ -15,7 +16,9 @@ Page({
     feeDirty: false,
     feeLocked: false,
     feeEditing: false,
-    backupHint: ''
+    backupHint: '',
+    eggUnlocked: 0,
+    eggTotal: 0
   },
   _navBusy: false,
   _modalBusy: false,
@@ -41,6 +44,8 @@ Page({
         (fee.freeMinutes != null || fee.hourlyFee != null || fee.capFee != null),
       activeCount: store.getActiveRecords().length,
       historyCount: store.getHistoryRecords().length,
+      ...(() => { const a = eggs.buildEggAtlas(store.loadRecords(), store.getFavorites());
+        return { eggUnlocked: a.totalUnlocked, eggTotal: a.totalAll }; })(),
       vehicleCount: store.getVehicles().length,
       favoriteCount: store.getFavorites().length,
       backupHint: (() => {
@@ -149,6 +154,12 @@ Page({
     if (this._navBusy) return;
     this._navBusy = true;
     wx.navigateTo({ url: '/pages/garage/garage', complete: () => { setTimeout(() => { this._navBusy = false; }, 600); } });
+  },
+
+  goEggs() {
+    if (this._navBusy) return;
+    this._navBusy = true;
+    wx.navigateTo({ url: '/pages/eggs/eggs', complete: () => { setTimeout(() => { this._navBusy = false; }, 600); } });
   },
 
   goAbout() {

@@ -9,6 +9,7 @@ const { buildShareQuery, findNearbyFavorite, parseSpotSelection, spotDisplayText
 const { buildAtlas } = require('../../utils/stats');
 const { buildProvinceAtlas } = require('../../utils/chinaMap');
 const { renderChinaCanvas } = require('../../utils/chinaMapDraw');
+const eggs = require('../../utils/eggs');
 
 function spotTextOf(r) { return spotDisplayText(r); }
 
@@ -60,6 +61,9 @@ function decorate(r, premium, feeSettings) {
     chargeText: chargeType === 'free' ? '免费停车' : chargeType === 'paid' ? '收费停车' : '',
     title: r.parkingName || r.locationName || '停车记录',
     spotText: spotTextOf(r),
+    luckySpot: eggs.luckySpotOf(r),
+    heartText: (() => { const h = eggs.heartEgg(r.createdAt); if (h) eggs.markSeen('heart:' + h.minutes); return h ? h.text : ''; })(),
+    crossYearText: eggs.crossYearText(r),
     createdText: formatDateTime(r.createdAt),
     durationText: formatDuration(Date.now() - r.createdAt),
     feeText: fee.fee === null ? '' : formatMoney(fee.fee),
@@ -231,7 +235,19 @@ Page({
     provinceChips: [],
     provinceMoreCount: 0,
     provinceProgress: 0,
-    atlasProgress: 0
+    atlasProgress: 0,
+    // 彩蛋：庆祝横幅/烟花/徽章（克制触发，见 utils/eggs）
+    eggBanner: null,
+    eggClosing: false,
+    fireworksVisible: false,
+    fireworksParticles: [],
+    streakBadge: false,
+    streakDays: 0,
+    atlasGold: false,
+    parkingMaster: false,
+    festival: null,
+    festivalParticles: [],
+    carHonking: false
     // 定位提示不存状态：详情/表单按当前定位三态（无定位/精度差/正常）互斥派生，
     // 定位失败只弹一次窗，不再叠加横幅，避免重复与过期误报。
   },
@@ -245,6 +261,9 @@ Page({
   _favoriteBring: null,
   _autoDismissedFavoriteId: '',
   _vehicleConflictConfirmedKey: '',
+  _eggTimer: null,
+  _honkTimer: null,
+  _suppressEggDismissUntil: 0,
 
   onLoad() {
     this.refresh();
@@ -257,10 +276,64 @@ Page({
 
   onHide() {
     this.stopTimer();
+    this.clearEggTimer();
+    if (this._honkTimer) { clearTimeout(this._honkTimer); this._honkTimer = null; }
+    if (this.data.eggBanner || this.data.carHonking) this.setData({ eggBanner: null, eggClosing: false, fireworksVisible: false, carHonking: false });
   },
 
   onUnload() {
     this.stopTimer();
+    this.clearEggTimer();
+  },
+
+  clearEggTimer() {
+    if (this._eggTimer) { clearTimeout(this._eggTimer); this._eggTimer = null; }
+  },
+  dismissEgg() {
+    if (Date.now() < this._suppressEggDismissUntil) return;
+    this.clearEggTimer();
+    if (!this.data.eggBanner || this.data.eggClosing) return;
+    // 先播放离场动画再卸载，避免横幅生硬消失
+    this.setData({ eggClosing: true });
+    this._eggTimer = setTimeout(() => {
+      this._eggTimer = null;
+      this.setData({ eggBanner: null, eggClosing: false, fireworksVisible: false });
+    }, 280);
+  },
+  showEggCelebration(lines, withFireworks, withCar) {
+    if (!lines.length) return;
+    this.clearEggTimer();
+    const title = lines[0];
+    let kind = 'celebrate';
+    let icon = '★';
+    if (title.indexOf('新省份') === 0) { kind = 'province'; icon = '★'; }
+    else if (title.indexOf('集齐') === 0) { kind = 'atlas'; icon = '★'; }
+    else if (title.indexOf('连续记录') === 0) { kind = 'streak'; icon = '★'; }
+    else if (title.indexOf('好车位') === 0) { kind = 'lucky'; icon = '★'; }
+    else if (title.indexOf('第 100 次') === 0) { kind = 'master'; icon = '★'; }
+    else if (title.indexOf('夜深了') === 0) { kind = 'night'; icon = '月'; }
+    this.setData({
+      eggBanner: { title, lines: lines.slice(1), showCar: !!withCar, kind, icon },
+      eggClosing: false,
+      fireworksVisible: !!withFireworks,
+      fireworksParticles: withFireworks ? eggs.fireworkParticles() : []
+    });
+    this._eggTimer = setTimeout(() => {
+      this._eggTimer = null;
+      this.dismissEgg();
+    }, 4600);
+  },
+
+  honkCar() {
+    eggs.markSeen('honk');
+    this._suppressEggDismissUntil = Date.now() + 700;
+    this._suppressAtlasUntil = Date.now() + 700;
+    if (this._honkTimer) clearTimeout(this._honkTimer);
+    this.setData({ carHonking: false }, () => {
+      this.setData({ carHonking: true });
+      if (wx.vibrateShort) { try { wx.vibrateShort({ type: 'light', fail: () => {} }); } catch (e) {} }
+      this._honkTimer = setTimeout(() => { this._honkTimer = null; this.setData({ carHonking: false }); }, 1050);
+    });
   },
 
   startTimer() {
@@ -299,6 +372,9 @@ Page({
     const allRecords = store.getHistoryRecords().concat(store.getActiveRecords());
     const atlas = buildAtlas(allRecords, favorites);
     const provinceAtlas = buildProvinceAtlas(allRecords);
+    const streak = eggs.streakInfo(allRecords);
+    const festival = eggs.festivalEgg();
+    if (festival) eggs.markSeen('festival:' + festival.key + ':' + new Date().getFullYear());
     this.setData(Object.assign({}, patch, {
       premium,
       showPremiumFeatures,
@@ -320,6 +396,12 @@ Page({
       provinceMoreCount: Math.max(0, provinceAtlas.litCount - 6),
       provinceProgress: provinceAtlas.totalCount ? Math.round(provinceAtlas.litCount / provinceAtlas.totalCount * 100) : 0,
       atlasProgress: atlas.totalCount ? Math.round(atlas.litCount / atlas.totalCount * 100) : 0,
+      streakBadge: streak.badge,
+      streakDays: streak.current,
+      atlasGold: eggs.atlasGold(atlas.litCount),
+      parkingMaster: eggs.parkingMasterBadge(allRecords),
+      festival,
+      festivalParticles: festival ? eggs.festivalParticles(festival.theme) : [],
       floorQuickChips: quickChips.floorQuickChips,
       areaQuickChips: quickChips.areaQuickChips
     }), () => { if (!this.data.formVisible) renderChinaCanvas(this, '#provinceCanvasMini', provinceAtlas.litNames, false); });
@@ -351,7 +433,7 @@ Page({
   },
   noop() {},
   goAtlas() {
-    if (this._navBusy) return;
+    if (this._navBusy || Date.now() < (this._suppressAtlasUntil || 0)) return;
     this._navBusy = true;
     wx.navigateTo({ url: '/pages/stats/stats', complete: () => { setTimeout(() => { this._navBusy = false; }, 600); } });
   },
@@ -800,7 +882,8 @@ Page({
       return;
     }
     this.refresh();
-    wx.showToast({ title: wasWaiting ? '已开始充电' : toFull ? '已标为已充满' : '已恢复充电中', icon: 'success' });
+    const firstFull = toFull && eggs.markSeen('fullcharge');
+    wx.showToast({ title: wasWaiting ? '已开始充电' : firstFull ? '满电出发 ⚡' : toFull ? '已标为已充满' : '已恢复充电中', icon: 'success' });
   },
 
   onFormFeeInput(e) {
@@ -1281,6 +1364,10 @@ Page({
       record.vehicleColor = existing.vehicleColor || '';
     }
 
+    // 彩蛋判定用保存前快照对比，避免旧省份/旧图鉴在升级后被误庆祝
+    const beforeRecords = store.loadRecords();
+    const beforeAtlasLit = buildAtlas(beforeRecords, favorites).litCount;
+    const beforeParkingCount = eggs.parkingRecordCount(beforeRecords);
     this.setData({ saving: true });
     try {
       store.upsertRecord(record);
@@ -1301,7 +1388,58 @@ Page({
     this._autoDismissedFavoriteId = '';
     this._vehicleConflictConfirmedKey = '';
     this.refresh({ saving: false, formVisible: false, editingId: '', selectedId: record.id, shareConfirmVisible: false });
-    wx.showToast({ title: existing ? '已更新' : '停车位置已记录', icon: 'success' });
+    // 彩蛋庆祝（合并成一条横幅，不叠弹窗）：新省份/图鉴10个带烟花
+    const afterRecords = store.loadRecords();
+    const eggLines = [];
+    let eggFireworks = false;
+    eggs.newProvinces(beforeRecords, afterRecords).forEach((name) => {
+      if (eggs.markSeen('province:' + name)) {
+        eggLines.push('新省份点亮：' + name);
+        eggFireworks = true;
+      }
+    });
+    const afterAtlasLit = buildAtlas(afterRecords, favorites).litCount;
+    if (beforeAtlasLit < 10 && afterAtlasLit >= 10 && eggs.markSeen('atlas10')) {
+      eggLines.push('集齐 10 个停车场，图鉴金边徽章');
+      eggFireworks = true;
+    }
+    const streakNow = eggs.streakInfo(afterRecords);
+    let eggCar = false;
+    if (streakNow.current >= 7 && streakNow.endKey && eggs.markSeen('streak7:' + streakNow.endKey)) {
+      eggLines.push('连续记录 ' + streakNow.current + ' 天，徽章到手');
+      eggCar = true;
+    }
+    const lucky = eggs.luckySpotOf(record);
+    if (lucky && eggs.markSeen('lucky:' + record.id + ':' + lucky)) {
+      eggLines.push('好车位 ' + lucky + '，今天运气不错');
+    }
+    const afterParkingCount = eggs.parkingRecordCount(afterRecords);
+    if (beforeParkingCount < 100 && afterParkingCount >= 100 && eggs.markSeen('parking100')) {
+      eggLines.push('第 100 次停车，停车达人徽章到手');
+      eggFireworks = true;
+    }
+    // 新增彩蛋（保存前后图鉴对比，首次解锁才庆祝）
+    const eggNames = { freestreak: '省钱达人：连续 3 次免费停车', photo6: '照片达人：一条记录拍满 6 张',
+      hours100: '老司机：累计停车 100 小时', twocars: '双车同框：同一天两辆车都停过',
+      fullcharge: '满电出发 ⚡' };
+    const beforeEggs = {};
+    eggs.buildEggAtlas(beforeRecords, favorites).items.forEach((x) => { beforeEggs[x.key] = x.unlocked; });
+    eggs.buildEggAtlas(afterRecords, favorites).items.forEach((x) => {
+      if (x.unlocked && !beforeEggs[x.key] && eggNames[x.key] && eggs.markSeen('egg:' + x.key)) {
+        eggLines.push(eggNames[x.key]);
+        eggFireworks = true;
+      }
+    });
+    if (!existing && eggs.isLateNightParking(record.createdAt)) {
+      eggs.markSeen('latenight');
+      eggLines.push('夜深了，注意休息');
+    }
+    if (eggLines.length) {
+      this.refresh();
+      this.showEggCelebration(eggLines, eggFireworks, eggCar);
+    } else {
+      wx.showToast({ title: existing ? '已更新' : '停车位置已记录', icon: 'success' });
+    }
   },
 
   navigateToCar() {

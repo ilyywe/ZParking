@@ -4,12 +4,13 @@
     <view>停过车后，停车场会在图鉴里逐个点亮；结束停车后，这里还会汇总每月停了几次、多久、预估花了多少钱。</view>
     <button class="btn-soft empty-btn" bindtap="goParking">去记录停车位置</button>
   </view>
-  <view class="card" wx:if="{{atlasTotalCount}}">
+  <view class="card {{atlasGold ? 'atlas-gold' : ''}}" wx:if="{{atlasTotalCount}}">
     <view class="atlas-head">
       <view class="card-title atlas-title">停车场图鉴</view>
+      <view class="atlas-gold-badge" wx:if="{{atlasGold}}"><text class="atlas-gold-star">★</text><text>金边徽章</text></view>
       <text class="tag">已点亮 {{atlasLitCount}} / {{atlasTotalCount}}</text>
     </view>
-    <view class="muted atlas-note">去过的停车场逐个点亮，看看自己去过多少地方；灰色的是还没去过的常用停车场。</view>
+    <view class="muted atlas-note">去过的停车场逐个点亮，看看自己去过多少地方；灰色的是还没去过的常用停车场。<text class="egg-streak-inline" wx:if="{{streakBadge}}"> ★ 已获连续记录7天徽章</text><text class="egg-master-inline" wx:if="{{parkingMaster}}"> ★ 停车达人（100次）</text></view>
     <view class="atlas-progress"><view class="atlas-progress-fill" style="width: {{atlasProgress}}%"></view></view>
     <view class="atlas-grid">
       <view class="atlas-card {{item.lit ? 'atlas-lit' : 'atlas-dim'}}" wx:for="{{atlasPlaces}}" wx:key="name">
