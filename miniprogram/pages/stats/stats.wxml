@@ -19,12 +19,16 @@
           <text class="atlas-badge {{item.activeCount ? 'atlas-badge-active' : ''}}">{{item.activeCount ? '正在停车' : (item.lit ? '已点亮' : '待点亮')}}</text>
         </view>
         <block wx:if="{{item.lit}}">
-          <view class="atlas-line">去过 {{item.count}} 次 · 共 {{item.durationText}}</view>
-          <view class="atlas-line muted">首次 {{item.firstText}}</view>
-          <view class="atlas-line muted">最近 {{item.lastText}}</view>
+          <view class="atlas-line">去过{{item.count}}次 · {{item.durationText}}</view>
+          <view class="atlas-line atlas-date muted" wx:if="{{item.dateRangeText}}">{{item.dateRangeText}}</view>
         </block>
         <view class="atlas-line muted" wx:else>常用停车场 · 还没去过</view>
       </view>
+    </view>
+    <view class="atlas-pagination" wx:if="{{atlasTotalCount > 4}}">
+      <button class="btn-ghost atlas-page-btn {{atlasPage <= 1 ? 'atlas-page-btn-disabled' : ''}}" bindtap="prevAtlasPage">上一页</button>
+      <view class="atlas-page-info">第 {{atlasPage}} / {{atlasTotalPages}} 页 · 共 {{atlasTotalCount}} 个</view>
+      <button class="btn-ghost atlas-page-btn {{atlasPage >= atlasTotalPages ? 'atlas-page-btn-disabled' : ''}}" bindtap="nextAtlasPage">下一页</button>
     </view>
   </view>
   <view class="card">

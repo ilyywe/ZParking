@@ -53,7 +53,7 @@
 
   <view class="card list-card">
     <view class="list-row list-row-first" bindtap="goEggs">
-      <text>彩蛋图鉴</text><text class="eggs-entry-count">{{eggUnlocked}}/{{eggTotal}} 已解锁</text><text class="list-arrow">›</text>
+      <text>彩蛋图鉴</text><view class="eggs-entry-right"><text class="eggs-entry-count">{{eggUnlocked}}/{{eggTotal}} 已解锁</text><text class="list-arrow">›</text></view>
     </view>
     <view class="list-row" bindtap="goAbout">
       <text>功能与隐私说明</text><text class="list-arrow">›</text>

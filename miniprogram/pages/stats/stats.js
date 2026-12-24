@@ -5,6 +5,28 @@ const { buildProvinceAtlas } = require('../../utils/chinaMap');
 const { renderChinaCanvas } = require('../../utils/chinaMapDraw');
 const eggs = require('../../utils/eggs');
 
+const ATLAS_PAGE_SIZE = 4;
+
+function shortDate(ts, withYear) {
+  const d = new Date(ts);
+  if (isNaN(d.getTime())) return '';
+  const md = (d.getMonth() + 1) + '月' + d.getDate() + '日';
+  return withYear ? d.getFullYear() + '年' + md : md;
+}
+
+function atlasDateRange(firstAt, lastAt) {
+  if (!firstAt && !lastAt) return '';
+  if (!firstAt || !lastAt || firstAt === lastAt) return shortDate(firstAt || lastAt, true);
+  const first = new Date(firstAt);
+  const last = new Date(lastAt);
+  if (isNaN(first.getTime()) || isNaN(last.getTime())) return '';
+  const sameDay = first.getFullYear() === last.getFullYear()
+    && first.getMonth() === last.getMonth() && first.getDate() === last.getDate();
+  if (sameDay) return shortDate(firstAt, true);
+  const sameYear = first.getFullYear() === last.getFullYear();
+  return shortDate(firstAt, true) + ' – ' + shortDate(lastAt, !sameYear);
+}
+
 /**
  * 费用口径与历史页统一（utils/stats.recordFee）：
  * 免费停车按 ¥0 计入已估；收费有费用快照用快照、无快照按规则估算；
@@ -25,6 +47,8 @@ Page({
     chargingFeeText: '',
     byVehicle: [],
     atlasPlaces: [],
+    atlasPage: 1,
+    atlasTotalPages: 1,
     atlasLitCount: 0,
     atlasTotalCount: 0,
     provinceLitNames: [],
@@ -71,6 +95,17 @@ Page({
     const chargingCount = stats.months.reduce((sum, m) => sum + (m.chargingCount || 0), 0);
     const chargingMinutesTotal = stats.months.reduce((sum, m) => sum + (m.chargingMinutes || 0), 0);
     const chargingFeeTotal = Math.round(stats.months.reduce((sum, m) => sum + (m.chargingFee || 0), 0) * 100) / 100;
+    // 图鉴分页：保留 buildAtlas 的点亮在前、待点亮在后排序，只切当前页展示；
+    // 刷新时保留当前页，数量变少时自动收回最后一页，不跳回第一页打扰查看。
+    this._atlasAllPlaces = atlas.places.map((p) => Object.assign({}, p, {
+      durationText: p.minutes < 1 ? '不足1分钟' : formatDuration(p.minutes * 60000),
+      firstText: p.firstAt ? formatDate(p.firstAt) : '',
+      lastText: p.lastAt ? formatDate(p.lastAt) : '',
+      // 紧凑卡片日期行：首次与最近同日只显示一次，跨年两端都带年份，信息不丢
+      dateRangeText: atlasDateRange(p.firstAt, p.lastAt)
+    }));
+    const atlasTotalPages = Math.max(1, Math.ceil(this._atlasAllPlaces.length / ATLAS_PAGE_SIZE));
+    const atlasPage = Math.min(Math.max(1, this.data.atlasPage || 1), atlasTotalPages);
     this.setData({
       provinceLitNames: provinceAtlas.litNames,
       provinceLitCount: provinceAtlas.litCount,
@@ -83,11 +118,9 @@ Page({
       parkingMaster: eggs.parkingMasterBadge(allRecords),
       atlasLitCount: atlas.litCount,
       atlasTotalCount: atlas.totalCount,
-      atlasPlaces: atlas.places.map((p) => Object.assign({}, p, {
-        durationText: p.minutes < 1 ? '不足1分钟' : formatDuration(p.minutes * 60000),
-        firstText: p.firstAt ? formatDate(p.firstAt) : '',
-        lastText: p.lastAt ? formatDate(p.lastAt) : ''
-      })),
+      atlasPage,
+      atlasTotalPages,
+      atlasPlaces: this._atlasAllPlaces.slice((atlasPage - 1) * ATLAS_PAGE_SIZE, atlasPage * ATLAS_PAGE_SIZE),
       chargingCount,
       chargingDurationText: chargingMinutesTotal < 1 ? '不足1分钟' : formatDuration(chargingMinutesTotal * 60000),
       chargingFeeText: chargingFeeTotal > 0 ? formatMoney(chargingFeeTotal) : '',
@@ -125,6 +158,25 @@ Page({
         });
       })
     }, () => { renderChinaCanvas(this, '#provinceCanvas', provinceAtlas.litNames, true); });
+  },
+  applyAtlasPage(page) {
+    const all = this._atlasAllPlaces || [];
+    const totalPages = Math.max(1, Math.ceil(all.length / ATLAS_PAGE_SIZE));
+    const nextPage = Math.min(Math.max(1, page || 1), totalPages);
+    if (nextPage === this.data.atlasPage && totalPages === this.data.atlasTotalPages) return;
+    this.setData({
+      atlasPage: nextPage,
+      atlasTotalPages: totalPages,
+      atlasPlaces: all.slice((nextPage - 1) * ATLAS_PAGE_SIZE, nextPage * ATLAS_PAGE_SIZE)
+    });
+  },
+  prevAtlasPage() {
+    if (this.data.atlasPage <= 1) return;
+    this.applyAtlasPage(this.data.atlasPage - 1);
+  },
+  nextAtlasPage() {
+    if (this.data.atlasPage >= this.data.atlasTotalPages) return;
+    this.applyAtlasPage(this.data.atlasPage + 1);
   },
   goParking() {
     wx.switchTab({ url: '/pages/index/index' });
