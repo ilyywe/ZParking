@@ -121,9 +121,9 @@
 .fold-arrow { flex: 0 0 auto; color: #4f6df5; font-size: 26rpx; line-height: 1.5; padding-top: 4rpx; white-space: nowrap; }
 .history-time { color: #8a93a6; font-size: 26rpx; line-height: 1.45; margin-top: 6rpx; word-break: break-word; }
 .active-find-btn { width: 100%; margin-top: 24rpx; }
-.pagination { display: flex; align-items: center; gap: 16rpx; margin: 8rpx 0 24rpx; }
-.pagination .page-btn { flex: 0 0 auto; min-height: 88rpx; padding: 0 28rpx; font-size: 28rpx; }
-.page-info { flex: 1 1 auto; min-width: 0; text-align: center; color: #4a5468; font-size: 27rpx; line-height: 1.4; }
+.pagination { display: flex; align-items: center; gap: 14rpx; margin: 8rpx 0 24rpx; width: 100%; box-sizing: border-box; }
+.pagination .page-btn { flex: 0 0 150rpx; width: 150rpx; max-width: 150rpx; min-width: 0; min-height: 88rpx; margin: 0; padding: 0; font-size: 27rpx; white-space: nowrap; }
+.page-info { flex: 1 1 0; min-width: 0; text-align: center; color: #4a5468; font-size: 25rpx; line-height: 1.4; white-space: nowrap; overflow: hidden; }
 .page-btn-disabled { opacity: 0.4; }
 
 .history-badges { margin-top: 10rpx; }
