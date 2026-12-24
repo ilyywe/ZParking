@@ -38,22 +38,6 @@
   width: 100%;
 }
 
-.premium-list {
-  color: #4a5468;
-  margin-bottom: 24rpx;
-  line-height: 1.65;
-  word-break: break-word;
-}
-
-.premium-list > view {
-  margin-bottom: 6rpx;
-}
-
-.test-note {
-  margin-top: 14rpx;
-  text-align: center;
-}
-
 .record-tabs {
   width: 100%;
   white-space: nowrap;
@@ -134,20 +118,8 @@
 .detail-row > text:last-child,
 .detail-value,
 .detail-strong,
-.fee-locked {
-  flex: 1 1 auto;
-  min-width: 0;
-  text-align: right;
-  word-break: break-word;
-}
-
 .detail-strong {
   font-weight: 700;
-}
-
-.fee-locked {
-  color: #7c4dff;
-  font-weight: 600;
 }
 
 .detail-map {
@@ -296,10 +268,6 @@
   margin-top: 12rpx;
 }
 
-.share-btn {
-  width: 100%;
-}
-
 .save-main-btn {
   width: 100%;
   margin-left: 0;
@@ -314,13 +282,6 @@
   margin-left: 0;
   margin-right: 0;
   white-space: nowrap;
-}
-
-.footer-note {
-  text-align: center;
-  margin-top: 20rpx;
-  padding: 0 24rpx;
-  line-height: 1.55;
 }
 
 .chip-row { display: flex; flex-wrap: wrap; gap: 14rpx; }
@@ -379,3 +340,4 @@
 .quick-label { margin: 20rpx 0 12rpx; color: #4a5468; font-size: 27rpx; font-weight: 600; }
 
 .favorite-saved-btn { background: #eef1fe; border-color: #d7defc; color: #4f6df5; opacity: 1; }
+.note-label { margin-top: 20rpx; }

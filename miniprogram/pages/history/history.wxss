@@ -1,13 +1,3 @@
-.unlock-btn {
-  margin-top: 36rpx;
-  width: 100%;
-}
-
-.test-note {
-  margin-top: 16rpx;
-  line-height: 1.5;
-}
-
 .history-head {
   display: flex;
   justify-content: space-between;

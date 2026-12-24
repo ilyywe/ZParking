@@ -5,11 +5,11 @@
     <view class="data-row"><text>历史记录</text><text class="strong">{{historyCount}} 条</text></view>
     <view class="data-row"><text>车辆</text><text class="strong">{{vehicleCount}} 辆</text></view>
     <view class="data-row"><text>常用停车场</text><text class="strong">{{favoriteCount}} 个</text></view>
-    <view class="muted desc">所有记录和照片只保存在你的手机本地，不上传服务器。换手机前先导出备份，到新手机导入恢复；照片只在本机，备份不含照片。</view>
+    <view class="muted desc">只存手机本地。换机前导出备份，到新手机导入；备份不含照片。</view>
   </view>
 
   <view class="card">
-    <view class="card-title">导出备份</view>
+    <view class="card-title">备份文件</view>
     <button class="btn-soft save-btn" bindtap="exportBackup">导出备份</button>
     <view class="muted desc">备份文件包含停车记录的精确位置、车位备注、车辆信息和停车费规则（不含照片）。发送或分享备份前请确认接收方，不要发给陌生人。</view>
   </view>

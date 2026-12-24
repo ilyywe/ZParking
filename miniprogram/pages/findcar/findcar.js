@@ -2,7 +2,7 @@ const store = require('../../utils/store');
 const geo = require('../../utils/geo');
 const { ensurePrivacyAuthorize, classifyError } = require('../../utils/privacy');
 const { formatDuration, freeTimeStatus, calcFee, formatMoney } = require('../../utils/time');
-const { spotDisplayText, separateNoteText } = require('../../utils/features');
+const { spotDisplayText } = require('../../utils/features');
 
 /** 标注图标识：文件名带 _annotated 标记，或记录 annotatedPhotos 列表命中（旧标注图靠后者）。 */
 function isAnnotatedPhoto(record, photoPath) {
@@ -68,7 +68,6 @@ Page({
     this._recordId = record.id;
     this.setData({
       record: Object.assign({}, record, {
-        noteText: separateNoteText(record),
         photoItems: (record.photos || []).map((photo) => ({
           path: photo, annotated: isAnnotatedPhoto(record, photo)
         }))

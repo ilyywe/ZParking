@@ -27,9 +27,12 @@ Page({
     const monthCounts = {};
     const placeCounts = {};
     let estimatedCount = 0;
+    let countedCount = 0;
     history.forEach((r) => {
       const ts = r.endedAt || r.createdAt;
-      if (!ts) return;
+      // 与 buildStats 同口径：时间无效的记录不计入任何统计，避免总数与按月合计对不上
+      if (!monthKey(ts)) return;
+      countedCount += 1;
       const estimated = recordFee(r, feeSettings) !== null;
       if (estimated) estimatedCount += 1;
       const mk = monthKey(ts);
@@ -45,9 +48,9 @@ Page({
 
     this.setData({
       hasData: stats.months.length > 0,
-      totalCount: history.length,
+      totalCount: countedCount,
       estimatedCount,
-      unestimatedCount: history.length - estimatedCount,
+      unestimatedCount: countedCount - estimatedCount,
       totalFeeText: estimatedCount ? formatMoney(totalFee) : '',
       totalDurationText: totalMinutes < 1 ? '不足1分钟' : formatDuration(totalMinutes * 60000),
       months: stats.months.map((m) => {

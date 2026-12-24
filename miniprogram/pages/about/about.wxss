@@ -6,11 +6,6 @@
 }
 
 .card-title,
-.strong {
-  line-height: 1.4;
-  word-break: break-word;
-}
-
 .version {
   padding: 8rpx 0 24rpx;
   color: #8a93a6;

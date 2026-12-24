@@ -24,7 +24,7 @@
 
   <!-- 车辆 / 常用 / 统计 -->
   <view class="card">
-    <view class="card-title">我的爱车</view>
+    <view class="card-title">车辆与常用停车场</view>
     <view class="data-row"><text>车辆</text><text class="strong">{{vehicleCount}} 辆</text></view>
     <view class="data-row"><text>常用停车场</text><text class="strong">{{favoriteCount}} 个</text></view>
     <button class="btn-soft save-btn" bindtap="goGarage">管理车辆与常用停车场</button>
@@ -41,7 +41,7 @@
       <text>历史记录</text>
       <text class="strong">{{historyCount}} 条</text>
     </view>
-    <view class="muted fee-desc">所有记录和照片只保存在你的手机本地，不上传服务器；只有你主动分享停车位置或备份文件时，接收方才能看到对应内容。换手机前可先导出备份，到新手机导入恢复；照片只在本机，备份不含照片。</view>
+    <view class="muted fee-desc">记录和照片只存手机本地，不上传服务器。换机前先导出备份（不含照片）。</view>
     <view class="list-row" bindtap="goBackup">
       <text>数据备份与恢复</text><text class="list-arrow">›</text>
     </view>

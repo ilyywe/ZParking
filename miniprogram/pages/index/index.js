@@ -5,7 +5,7 @@ const photosUtil = require('../../utils/photos');
 const { ensurePrivacyAuthorize, classifyError } = require('../../utils/privacy');
 const geo = require('../../utils/geo');
 const { formatDateTime, formatDuration, calcFee, formatMoney, freeTimeStatus } = require('../../utils/time');
-const { buildShareQuery, findNearbyFavorite, parseSpotSelection, spotDisplayText, separateNoteText } = require('../../utils/features');
+const { buildShareQuery, findNearbyFavorite, parseSpotSelection, spotDisplayText } = require('../../utils/features');
 
 function spotTextOf(r) { return spotDisplayText(r); }
 
@@ -57,7 +57,6 @@ function decorate(r, premium, feeSettings) {
     chargeText: chargeType === 'free' ? '免费停车' : chargeType === 'paid' ? '收费停车' : '',
     title: r.parkingName || r.locationName || '停车记录',
     spotText: spotTextOf(r),
-    noteText: separateNoteText(r),
     createdText: formatDateTime(r.createdAt),
     durationText: formatDuration(Date.now() - r.createdAt),
     feeText: fee.fee === null ? '' : formatMoney(fee.fee),
@@ -332,8 +331,16 @@ Page({
   },
 
   promptUnlock() {
-    // 当前全功能开放，无锁定提示
-    return;
+    if (config.FIRST_RELEASE_ALL_FREE || !config.SHOW_PREMIUM_FEATURES || this._unlockModalBusy) return;
+    this._unlockModalBusy = true;
+    wx.showModal({
+      title: '功能未解锁',
+      content: '完整看完激励视频后可解锁多条停车记录和更多照片。',
+      confirmText: '看视频解锁',
+      cancelText: '暂不',
+      success: (res) => { this._unlockModalBusy = false; if (res.confirm) this.unlock(); },
+      fail: () => { this._unlockModalBusy = false; }
+    });
   },
 
   unlock() {
@@ -498,7 +505,42 @@ Page({
   },
 
   saveAsFavorite() {
-    if (this.data.formFavoriteSaved) return;
+    if (this.data.formFavoriteSaved) {
+      // 已收藏可点：先确认，确认后取消收藏（删除该常用停车场），点取消保持已收藏
+      if (this._favoriteConfirmBusy) return;
+      const savedName = this.data.form.parkingName.trim();
+      const fav = store.getFavorites().find((f) => f.id === this.data.formFavoriteId && String(f.name || '').trim() === savedName) ||
+        store.getFavorites().find((f) => String(f.name || '').trim() === savedName);
+      if (!fav) {
+        this.refresh({});
+        return;
+      }
+      this._favoriteConfirmBusy = true;
+      wx.showModal({
+        title: '取消收藏',
+        content: '取消收藏该常用停车场？',
+        confirmText: '确认',
+        cancelText: '取消',
+        success: (res) => {
+          if (!res.confirm) return;
+          try {
+            store.deleteFavorite(fav.id);
+          } catch (e) {
+            wx.showToast({ title: '取消收藏失败，请重试', icon: 'none' });
+            return;
+          }
+          if (this._favoriteBring && this._favoriteBring.id === fav.id) this._favoriteBring = null;
+          if (this._autoDismissedFavoriteId === fav.id) this._autoDismissedFavoriteId = '';
+          this.refresh({
+            formFavoriteId: this.data.formFavoriteId === fav.id ? '' : this.data.formFavoriteId,
+            recognizedTip: ''
+          });
+          wx.showToast({ title: '已取消收藏', icon: 'none' });
+        },
+        complete: () => { this._favoriteConfirmBusy = false; }
+      });
+      return;
+    }
     const form = this.data.form;
     const name = form.parkingName.trim();
     if (!name) {

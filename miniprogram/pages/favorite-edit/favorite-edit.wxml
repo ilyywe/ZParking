@@ -1,0 +1,57 @@
+<view class="container">
+  <view class="card">
+    <view class="card-title">{{favoriteForm.id ? '编辑停车场' : '添加停车场'}}</view>
+    <view class="field">
+      <view class="field-label">停车场名称</view>
+      <input class="field-input" placeholder-class="input-placeholder" placeholder="如：万达广场地下停车场" value="{{favoriteForm.name}}" data-field="name" bindinput="onFavoriteInput" maxlength="40" />
+    </view>
+    <view class="field">
+      <view class="quick-label">楼层快捷</view>
+      <view class="chip-row chip-row-quick">
+        <view wx:for="{{floorQuickChips}}" wx:key="label" class="chip chip-sm {{item.active ? 'chip-active' : ''}}" data-kind="floor" data-value="{{item.value}}" bindtap="toggleFavoriteQuick">{{item.label}}</view>
+      </view>
+      <view class="quick-label">区域快捷</view>
+      <view class="chip-row chip-row-quick">
+        <view wx:for="{{areaQuickChips}}" wx:key="label" class="chip chip-sm {{item.active ? 'chip-active' : ''}}" data-kind="area" data-value="{{item.value}}" bindtap="toggleFavoriteQuick">{{item.label}}</view>
+      </view>
+      <view class="field-label note-label">车位与备注</view>
+      <textarea class="field-input field-textarea" placeholder-class="input-placeholder textarea-placeholder" placeholder="如：靠近3号电梯" value="{{favoriteForm.note}}" data-field="note" bindinput="onFavoriteInput" maxlength="200" />
+    </view>
+    <view class="field">
+      <view class="field-label">绑定位置（自动识别用）</view>
+      <view class="muted desc">{{favoriteFormLocationText}}</view>
+      <view class="btn-row location-actions">
+        <button class="btn-soft small-btn" bindtap="locateFavorite" loading="{{favoriteLocating}}">获取当前位置</button>
+        <button class="btn-ghost small-btn" bindtap="chooseFavoriteOnMap" loading="{{favoriteChoosing}}">地图选点</button>
+        <button class="btn-ghost small-btn" wx:if="{{favoriteForm.latitude !== null}}" bindtap="clearFavoriteLocation">清除绑定</button>
+      </view>
+    </view>
+    <view class="field">
+      <view class="field-label">停车场收费吗</view>
+      <view class="charge-row">
+        <view class="charge-option {{favoriteForm.parkingChargeType === 'free' ? 'charge-active' : ''}}" data-type="free" bindtap="selectFavoriteChargeType">免费停车场</view>
+        <view class="charge-option {{favoriteForm.parkingChargeType === 'paid' ? 'charge-active' : ''}}" data-type="paid" bindtap="selectFavoriteChargeType">收费停车场</view>
+      </view>
+    </view>
+    <block wx:if="{{favoriteForm.parkingChargeType === 'paid'}}">
+    <view class="field-label">该停车场收费规则（留空用已填的全局规则）</view>
+    <view class="muted desc">都没填的项不计算，封顶不填不封顶。</view>
+    <view class="field-row">
+      <view class="field">
+        <view class="field-label">免费时长（分钟）</view>
+        <input class="field-input" placeholder-class="input-placeholder" type="number" placeholder="如：30" value="{{favoriteForm.feeFreeMinutes}}" data-field="feeFreeMinutes" bindinput="onFavoriteInput" />
+      </view>
+      <view class="field">
+        <view class="field-label">每小时（元）</view>
+        <input class="field-input" placeholder-class="input-placeholder" type="digit" placeholder="如：5" value="{{favoriteForm.feeHourlyFee}}" data-field="feeHourlyFee" bindinput="onFavoriteInput" />
+      </view>
+      <view class="field">
+        <view class="field-label">封顶价（元）</view>
+        <input class="field-input" placeholder-class="input-placeholder" type="digit" placeholder="不填用全局" value="{{favoriteForm.feeCapFee}}" data-field="feeCapFee" bindinput="onFavoriteInput" />
+      </view>
+    </view>
+    </block>
+    <button class="btn-soft save-btn" bindtap="saveFavorite" loading="{{saving}}">{{favoriteForm.id ? '保存停车场修改' : '添加停车场'}}</button>
+    <button class="btn-ghost save-btn" bindtap="goBack" disabled="{{saving}}">取消</button>
+  </view>
+</view>

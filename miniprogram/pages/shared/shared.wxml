@@ -26,10 +26,6 @@
         <text class="detail-label">位置</text>
         <text class="detail-value">{{info.address}}</text>
       </view>
-      <view class="detail-row" wx:if="{{info.noteText}}">
-        <text class="detail-label">车位与备注</text>
-        <text class="detail-value">{{info.noteText}}</text>
-      </view>
     </view>
     <map
       wx:if="{{info.hasLocation}}"

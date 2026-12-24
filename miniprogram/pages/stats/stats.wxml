@@ -15,7 +15,7 @@
           <text class="{{totalFeeText ? 'detail-strong' : 'detail-value'}}">{{totalFeeText || '未估算'}}</text>
         </view>
       </view>
-      <view class="muted fee-note">已估 {{estimatedCount}} 次<text wx:if="{{unestimatedCount}}">，未估算 {{unestimatedCount}} 次未计入合计</text><text wx:else>，全部已估算</text>。免费停车按 ¥0 计入已估；收费但未填每小时费用、或未选择收费类型的记为未估算。</view>
+      <view class="muted fee-note">已估 {{estimatedCount}} 次<text wx:if="{{unestimatedCount}}">，未估算 {{unestimatedCount}} 次未计入合计</text><text wx:else>，全部已估算</text>。免费按 ¥0 计入已估，未填费率或未选收费类型记为未估算。</view>
     </view>
     <view class="card">
       <view class="card-title">按月统计</view>
@@ -36,7 +36,7 @@
           </view>
         </view>
       </view>
-      <view class="muted">费用口径与历史记录一致：超出免费时长后不足 1 小时按 1 小时计，封顶价为单次停车总封顶（不是每天封顶）。估算仅供参考，以停车场实际收费为准。</view>
+      <view class="muted">不足 1 小时按 1 小时计，封顶为单次总价；以实际收费为准。</view>
     </view>
     <view class="card" wx:if="{{topPlaces.length}}">
       <view class="card-title">最常去的停车场</view>

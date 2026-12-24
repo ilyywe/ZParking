@@ -4,7 +4,7 @@ const ad = require('../../utils/ad');
 const photosUtil = require('../../utils/photos');
 const geo = require('../../utils/geo');
 const { formatDateTime, formatDuration, calcFee, formatMoney } = require('../../utils/time');
-const { filterHistory, spotDisplayText, separateNoteText } = require('../../utils/features');
+const { filterHistory, spotDisplayText } = require('../../utils/features');
 const { recordFee } = require('../../utils/stats');
 
 /** 标注图标识：文件名带 _annotated 标记，或记录 annotatedPhotos 列表命中（旧标注图靠后者）。 */
@@ -35,7 +35,6 @@ function decorate(r, feeSettings) {
   return Object.assign({}, r, {
     title: r.parkingName || r.locationName || '停车记录',
     spotText: spotDisplayText(r),
-    noteText: separateNoteText(r),
     createdText: formatDateTime(r.createdAt),
     endedText: ended && r.endedAt ? formatDateTime(r.endedAt) : '',
     durationText: ended && durationMinutes < 1 ? '不足1分钟' : formatDuration(durationMinutes * 60000),

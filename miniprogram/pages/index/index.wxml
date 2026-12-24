@@ -61,10 +61,6 @@
         <text class="detail-label">位置</text>
         <text class="detail-value">{{selected.address}}</text>
       </view>
-      <view class="detail-row" wx:if="{{selected.noteText}}">
-        <text class="detail-label">车位与备注</text>
-        <text class="detail-value">{{selected.noteText}}</text>
-      </view>
     </view>
 
     <map
@@ -169,8 +165,6 @@
 
     <view class="recognized-tip" wx:if="{{recognizedTip}}">{{recognizedTip}}</view>
     <view class="field">
-      <view class="field-label">车位与备注</view>
-      <textarea class="field-input field-textarea" placeholder-class="input-placeholder textarea-placeholder" placeholder="如：128号，靠近3号电梯，柱子编号C-128" value="{{form.note}}" data-field="note" bindinput="onFieldInput" maxlength="200" />
       <view class="quick-label">楼层快捷</view>
       <view class="chip-row chip-row-quick">
         <view wx:for="{{floorQuickChips}}" wx:key="label" class="chip chip-sm {{item.active ? 'chip-active' : ''}}" data-kind="floor" data-value="{{item.value}}" bindtap="toggleQuickNote">{{item.label}}</view>
@@ -179,6 +173,8 @@
       <view class="chip-row chip-row-quick">
         <view wx:for="{{areaQuickChips}}" wx:key="label" class="chip chip-sm {{item.active ? 'chip-active' : ''}}" data-kind="area" data-value="{{item.value}}" bindtap="toggleQuickNote">{{item.label}}</view>
       </view>
+      <view class="field-label note-label">车位与备注</view>
+      <textarea class="field-input field-textarea" placeholder-class="input-placeholder textarea-placeholder" placeholder="如：128号，靠近3号电梯，柱子编号C-128" value="{{form.note}}" data-field="note" bindinput="onFieldInput" maxlength="200" />
     </view>
 
     <view class="field">
@@ -226,7 +222,7 @@
 
     <button class="btn-primary big-btn save-main-btn" bindtap="saveRecord" loading="{{saving}}">保存停车位置</button>
     <view class="btn-row form-sub-actions">
-      <button class="btn-ghost small-btn {{formFavoriteSaved ? 'favorite-saved-btn' : ''}}" disabled="{{formFavoriteSaved}}" bindtap="saveAsFavorite">{{formFavoriteSaved ? '已收藏' : '收藏为常用停车场'}}</button>
+      <button class="btn-ghost small-btn {{formFavoriteSaved ? 'favorite-saved-btn' : ''}}" bindtap="saveAsFavorite">{{formFavoriteSaved ? '已收藏' : '收藏为常用停车场'}}</button>
       <button class="btn-ghost small-btn" bindtap="cancelForm">取消</button>
     </view>
   </view>

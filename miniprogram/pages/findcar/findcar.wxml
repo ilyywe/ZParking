@@ -9,7 +9,6 @@
       <view class="muted">{{record.parkingName || record.locationName || '停车位置'}}</view>
       <view class="spot-big">{{spotBig}}</view>
       <view class="vehicle-line" wx:if="{{record.vehicleName}}">{{record.vehicleName}}<text wx:if="{{record.vehiclePlateTail}}"> · 车牌尾号 {{record.vehiclePlateTail}}</text><text wx:if="{{record.vehicleColor}}"> · {{record.vehicleColor}}</text></view>
-      <view class="note-line" wx:if="{{record.noteText}}">{{record.noteText}}</view>
       <view class="time-line">已停 {{durationText}}<text wx:if="{{chargeText}}"> · {{chargeText}}</text><text wx:if="{{feeText}}"> · 预估费用 {{feeText}}</text></view>
       <view class="free-line free-{{freeState}}" wx:if="{{freeText}}">{{freeText}}</view>
     </view>

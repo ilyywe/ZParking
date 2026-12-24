@@ -43,7 +43,9 @@ parking-location-miniprogram/
         ├── history/           # 历史记录
         ├── settings/          # 设置：功能状态/停车费规则/数据管理
         ├── findcar/           # 一键找车（大字车位/距离/方向箭头）
-        ├── garage/            # 车辆与常用停车场管理
+        ├── garage/            # 车辆与常用停车场列表（添加/编辑进二级页）
+        ├── vehicle-edit/      # 添加/编辑车辆（二级页）
+        ├── favorite-edit/     # 添加/编辑常用停车场（二级页）
         ├── stats/             # 停车统计
         ├── annotate/          # 照片标注（Canvas）
         └── about/             # 功能与隐私说明

@@ -152,24 +152,6 @@ button::after {
   color: #b97a12;
 }
 
-.tag-premium {
-  background: #f3eafd;
-  color: #7c4dff;
-}
-
-.warn-banner {
-  background: #fff8ec;
-  border: 2rpx solid #ffe3b3;
-  color: #8a5a10;
-  border-radius: 16rpx;
-  padding: 20rpx 24rpx;
-  font-size: 26rpx;
-  line-height: 1.55;
-  margin-bottom: 24rpx;
-  word-break: break-word;
-  box-sizing: border-box;
-}
-
 .empty {
   text-align: center;
   padding: 72rpx 32rpx;

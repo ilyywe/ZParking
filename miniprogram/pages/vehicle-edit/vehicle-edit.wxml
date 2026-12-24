@@ -1,0 +1,21 @@
+<view class="container">
+  <view class="card">
+    <view class="card-title">{{vehicleForm.id ? '编辑车辆' : '添加车辆'}}</view>
+    <view class="field">
+      <view class="field-label">车辆名称</view>
+      <input class="field-input" placeholder-class="input-placeholder" placeholder="如：我的爱车 / 老婆的车" value="{{vehicleForm.name}}" data-field="name" bindinput="onVehicleInput" maxlength="20" />
+    </view>
+    <view class="field-row">
+      <view class="field">
+        <view class="field-label">车牌尾号</view>
+        <input class="field-input" placeholder-class="input-placeholder" placeholder="如：888" value="{{vehicleForm.plateTail}}" data-field="plateTail" bindinput="onVehicleInput" maxlength="8" />
+      </view>
+      <view class="field">
+        <view class="field-label">颜色</view>
+        <input class="field-input" placeholder-class="input-placeholder" placeholder="如：白色" value="{{vehicleForm.color}}" data-field="color" bindinput="onVehicleInput" maxlength="10" />
+      </view>
+    </view>
+    <button class="btn-soft save-btn" bindtap="saveVehicle" loading="{{saving}}">{{vehicleForm.id ? '保存车辆修改' : '添加车辆'}}</button>
+    <button class="btn-ghost save-btn" bindtap="goBack" disabled="{{saving}}">取消</button>
+  </view>
+</view>

@@ -27,10 +27,6 @@
         <text class="detail-label">车辆</text>
         <text class="detail-value">{{item.vehicleText}}</text>
       </view>
-      <view class="detail-row" wx:if="{{item.noteText}}">
-        <text class="detail-label">车位与备注</text>
-        <text class="detail-value">{{item.noteText}}</text>
-      </view>
     </view>
     <view class="muted active-hint">点此进入这辆车的一键找车，结束停车后移入历史。</view>
   </view>
@@ -39,6 +35,11 @@
     <view class="empty-title">没有找到相关记录</view>
     <view>正在停车和历史记录里都没有匹配的，换个关键词试试，或清除搜索查看全部。</view>
     <button class="btn-soft empty-btn" bindtap="clearSearch">清除搜索</button>
+  </view>
+  <view class="card empty" wx:if="{{showPremiumFeatures && !premium}}">
+    <view class="empty-title">历史记录未解锁</view>
+    <view>解锁后可查看全部历史记录和停车统计。</view>
+    <button class="btn-soft empty-btn" bindtap="unlock">解锁查看</button>
   </view>
   <!-- 无记录 -->
   <view class="card empty" wx:if="{{!allRecords.length && !activeRecords.length}}">
@@ -75,10 +76,6 @@
         <view class="detail-row" wx:if="{{item.vehicleText}}">
           <text class="detail-label">车辆</text>
           <text class="detail-value">{{item.vehicleText}}</text>
-        </view>
-        <view class="detail-row" wx:if="{{item.noteText}}">
-          <text class="detail-label">车位与备注</text>
-          <text class="detail-value">{{item.noteText}}</text>
         </view>
       </view>
       <view class="photo-grid" wx:if="{{item.photoItems.length}}">

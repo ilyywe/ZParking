@@ -6,7 +6,7 @@
     <view class="para" wx:else>功能包括：记录停车位置、车位信息和现场照片，回来时查看记录并打开地图导航找车，每条记录最多保存 {{photoLimit}} 张照片。</view>
     <view class="para" wx:if="{{allFree}}">当前版本全部功能免费开放，无需看视频解锁。</view>
     <view class="para" wx:elif="{{showPremiumFeatures && !premium}}">部分功能（多车辆、常用停车场、统计、标注、停车费估算等）需要解锁后使用，照片上限以解锁状态为准。</view>
-    <view class="para">免费时长倒计时、停车费估算只在你选择收费停车场并填写了相应规则时才显示；没填规则就不计算。常用停车场自动识别只在定位成功且附近有已保存的常用停车场时提示。</view>
+    <view class="para">没选收费或没填规则就不算停车费；自动识别需定位成功且附近有已绑定位置的常用停车场。</view>
   </view>
 
   <view class="card">

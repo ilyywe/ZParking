@@ -1,7 +1,6 @@
 .find-head { text-align: center; }
 .spot-big { font-size: 64rpx; font-weight: 800; line-height: 1.25; color: #4f6df5; margin: 16rpx 0; word-break: break-word; }
 .vehicle-line { font-size: 32rpx; font-weight: 600; line-height: 1.4; }
-.note-line { font-size: 32rpx; line-height: 1.45; margin-top: 8rpx; word-break: break-word; }
 .time-line { margin-top: 16rpx; color: #4a5468; }
 .free-line { margin-top: 12rpx; padding: 14rpx 20rpx; border-radius: 14rpx; background: #eef7ee; color: #2e7d32; font-weight: 600; }
 .free-ending { background: #fff1f1; color: #d64545; }
