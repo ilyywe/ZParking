@@ -11,6 +11,7 @@
       <view class="vehicle-line" wx:if="{{record.vehicleName}}">{{record.vehicleName}}<text wx:if="{{record.vehiclePlateTail}}"> · 车牌尾号 {{record.vehiclePlateTail}}</text><text wx:if="{{record.vehicleColor}}"> · {{record.vehicleColor}}</text></view>
       <view class="time-line">已停 {{durationText}}<text wx:if="{{chargeText}}"> · {{chargeText}}</text><text wx:if="{{feeText}}"> · 预估费用 {{feeText}}</text></view>
       <view class="free-line free-{{freeState}}" wx:if="{{freeText}}">{{freeText}}</view>
+      <view class="time-line" wx:if="{{chargingText}}">充电：{{chargingText}}</view>
     </view>
 
     <view class="card direction-card" wx:if="{{distanceText || locationNote}}">
@@ -36,6 +37,8 @@
       <view class="muted">点照片可全屏查看。地下停车场请以照片里的柱子编号和标识为准。</view>
     </view>
 
+    <button class="btn-ghost big-btn" wx:if="{{canCopySpot}}" bindtap="copySpot">复制车位</button>
+    <button class="btn-ghost big-btn" wx:if="{{chargingStatus}}" bindtap="toggleRecordChargingStatus">{{chargingStatus === 'full' ? '恢复充电中' : '标为已充满'}}</button>
     <button class="btn-primary big-btn" wx:if="{{hasLocation}}" bindtap="navigateToCar">打开地图导航到车旁</button>
     <button class="btn-soft big-btn" bindtap="endParking">已找到车，结束停车</button>
   </block>

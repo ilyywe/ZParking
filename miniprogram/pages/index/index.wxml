@@ -53,6 +53,10 @@
         <text class="detail-label">免费时长</text>
         <text class="free-text free-{{selected.freeState}}">{{selected.freeText}}</text>
       </view>
+      <view class="detail-row" wx:if="{{selected.chargingText}}">
+        <text class="detail-label">充电</text>
+        <text class="detail-strong">{{selected.chargingText}}</text>
+      </view>
       <view class="detail-row" wx:if="{{selected.vehicleText}}">
         <text class="detail-label">车辆</text>
         <text class="detail-value">{{selected.vehicleText}}</text>
@@ -92,8 +96,10 @@
     </view>
 
     <button class="btn-primary big-btn" bindtap="goFindCar">一键找车</button>
-    <view class="btn-row detail-actions" wx:if="{{selected.hasLocation}}">
-      <button class="btn-soft" bindtap="navigateToCar">导航到车旁</button>
+    <view class="btn-row detail-actions">
+      <button class="btn-ghost" bindtap="copySpot">复制车位</button>
+      <button class="btn-ghost" wx:if="{{selected.chargingStatus}}" bindtap="toggleRecordChargingStatus">{{selected.chargingStatus === 'full' ? '恢复充电中' : '标为已充满'}}</button>
+      <button class="btn-soft" wx:if="{{selected.hasLocation}}" bindtap="navigateToCar">导航到车旁</button>
     </view>
     <view class="btn-row detail-actions">
       <button class="btn-ghost" bindtap="startEdit">编辑信息</button>
@@ -201,6 +207,31 @@
           </view>
         </view>
         <view class="muted field-hint">留空用常用停车场或已填写的全局规则；都没填就不估算，封顶不填不封顶。</view>
+      </block>
+    </view>
+
+    <view class="field">
+      <view class="field-label">充电桩（新能源可选）</view>
+      <view class="charge-row">
+        <view class="charge-option {{formCharging ? 'charge-active' : ''}}" bindtap="toggleCharging">{{formCharging ? '正在充电 ✓' : '正在充电'}}</view>
+      </view>
+      <block wx:if="{{formCharging}}">
+        <view class="field-label note-label">充电桩编号/位置备注</view>
+        <input class="field-input" placeholder-class="input-placeholder" placeholder="如：3号快充桩，柱子旁" value="{{formChargingPileNote}}" bindinput="onChargingPileInput" maxlength="40" />
+        <view class="field-label note-label">充电状态</view>
+        <view class="charge-row">
+          <view class="charge-option {{formChargingStatus === 'charging' ? 'charge-active' : ''}}" data-status="charging" bindtap="selectChargingStatus">充电中</view>
+          <view class="charge-option {{formChargingStatus === 'full' ? 'charge-active' : ''}}" data-status="full" bindtap="selectChargingStatus">已充满</view>
+        </view>
+        <view class="field-label note-label">充电开始时间</view>
+        <view class="field-row start-time-row">
+          <picker class="start-picker" mode="date" value="{{formChargingDate}}" end="{{formStartMaxDate}}" bindchange="onChargingDateChange">
+            <view class="field-input picker-input">{{formChargingDate}}</view>
+          </picker>
+          <picker class="start-picker" mode="time" value="{{formChargingTime}}" bindchange="onChargingTimeChange">
+            <view class="field-input picker-input">{{formChargingTime}}</view>
+          </picker>
+        </view>
       </block>
     </view>
 

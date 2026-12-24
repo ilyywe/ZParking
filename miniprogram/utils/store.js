@@ -341,7 +341,7 @@ function findFavoriteByName(favorites, names) {
 // ---- 记录/车辆/常用停车场归一化 ----
 // 页面装饰字段不落盘；其余未知字段保留，避免新功能字段被底层吞掉。
 const TRANSIENT_FIELDS = ['title', 'spotText', 'noteText', 'createdText', 'durationText',
-  'feeText', 'freeText', 'freeState', 'chargeText', 'chargeType', 'vehicleText',
+  'feeText', 'freeText', 'freeState', 'chargeText', 'chargeType', 'vehicleText', 'chargingText', 'chargingStatusText',
   'hasLocation', 'markers', 'feeRuleText', 'photoCount'];
 
 function sanitizeRecord(r) {
@@ -384,6 +384,10 @@ function sanitizeRecord(r) {
   out.parkingChargeType = r.parkingChargeType === 'free' || r.parkingChargeType === 'paid'
     ? r.parkingChargeType : '';
   out.feeRuleSnapshot = normalizeFeeRuleSnapshot(r.feeRuleSnapshot);
+  out.chargingStatus = r.chargingStatus === 'charging' || r.chargingStatus === 'full' ? r.chargingStatus : '';
+  out.chargingPileNote = out.chargingStatus ? strField(r.chargingPileNote, 120).trim() : '';
+  out.chargingStartedAt = out.chargingStatus ? strictTimestamp(r.chargingStartedAt) : null;
+  out.chargingFullAt = out.chargingStatus === 'full' ? strictTimestamp(r.chargingFullAt) : null;
   // 结束未估算标记：已结束且无费用快照 = 当时未估算，历史/统计永不追溯补算。
   // 旧数据无此标记也按此归一化，避免之后填了全局费率被追溯。
   out.feeNotEstimated = out.status === 'ended' ? out.feeSnapshot === null : false;

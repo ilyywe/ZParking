@@ -5,7 +5,7 @@ const photosUtil = require('../../utils/photos');
 const { ensurePrivacyAuthorize, classifyError } = require('../../utils/privacy');
 const geo = require('../../utils/geo');
 const { formatDateTime, formatDuration, calcFee, formatMoney, freeTimeStatus } = require('../../utils/time');
-const { buildShareQuery, findNearbyFavorite, parseSpotSelection, spotDisplayText } = require('../../utils/features');
+const { buildShareQuery, findNearbyFavorite, parseSpotSelection, spotDisplayText, chargingInfo } = require('../../utils/features');
 
 function spotTextOf(r) { return spotDisplayText(r); }
 
@@ -62,6 +62,8 @@ function decorate(r, premium, feeSettings) {
     feeText: fee.fee === null ? '' : formatMoney(fee.fee),
     freeText: free.enabled ? free.text : '',
     freeState: free.state,
+    chargingText: chargingInfo(r).text,
+    chargingStatus: chargingInfo(r).status,
     vehicleText: r.vehicleName ? r.vehicleName + (r.vehiclePlateTail ? ' · 车牌尾号 ' + r.vehiclePlateTail : '') + (r.vehicleColor ? ' · ' + r.vehicleColor : '') : '',
     hasLocation,
     accuracyText: geo.formatAccuracy(r.accuracy),
@@ -199,6 +201,11 @@ Page({
     formFavoriteId: '',
     formFavoriteSaved: false,
     formChargeType: '',
+    formCharging: false,
+    formChargingStatus: 'charging',
+    formChargingPileNote: '',
+    formChargingDate: '',
+    formChargingTime: '',
     formFee: { freeMinutes: '', hourlyFee: '', capFee: '' },
     // 停车开始时间（可调整）：日期 + 时间两个 picker
     formStartDate: '',
@@ -374,6 +381,11 @@ Page({
       formFavoriteId: '',
       formFavoriteSaved: false,
       formChargeType: '',
+      formCharging: false,
+      formChargingStatus: 'charging',
+      formChargingPileNote: '',
+      formChargingDate: dateValueOf(now),
+      formChargingTime: timeValueOf(now),
       formFee: { freeMinutes: '', hourlyFee: '', capFee: '' },
       formStartDate: dateValueOf(now),
       formStartTime: timeValueOf(now),
@@ -417,6 +429,11 @@ Page({
       formFavoriteId: (r.feeRuleSnapshot && r.feeRuleSnapshot.favoriteId) || '',
       formFavoriteSaved: isFavoriteSaved(r.parkingName, this.data.favorites),
       formChargeType: chargeType,
+      formCharging: !!chargingInfo(r).enabled,
+      formChargingStatus: chargingInfo(r).status || 'charging',
+      formChargingPileNote: r.chargingPileNote || '',
+      formChargingDate: dateValueOf(r.chargingStartedAt || r.createdAt),
+      formChargingTime: timeValueOf(r.chargingStartedAt || r.createdAt),
       formFee: editFee,
       formStartDate: dateValueOf(r.createdAt),
       formStartTime: timeValueOf(r.createdAt),
@@ -667,6 +684,62 @@ Page({
     } else {
       this.setData({ formChargeType: 'free' });
     }
+  },
+
+  toggleCharging() {
+    const on = !this.data.formCharging;
+    this.setData({
+      formCharging: on,
+      formChargingStatus: on ? (this.data.formChargingStatus || 'charging') : this.data.formChargingStatus,
+      formChargingDate: on && !this.data.formChargingDate ? this.data.formStartDate : this.data.formChargingDate,
+      formChargingTime: on && !this.data.formChargingTime ? this.data.formStartTime : this.data.formChargingTime
+    });
+  },
+  selectChargingStatus(e) {
+    this.setData({ formChargingStatus: e.currentTarget.dataset.status });
+  },
+  onChargingPileInput(e) {
+    this.setData({ formChargingPileNote: e.detail.value });
+  },
+  onChargingDateChange(e) { this.setData({ formChargingDate: e.detail.value }); },
+  onChargingTimeChange(e) { this.setData({ formChargingTime: e.detail.value }); },
+
+  // 一键复制车位组合文本（如 B2层 C区 128号），走剪贴板接口
+  copySpot() {
+    const r = this.data.selected;
+    const text = r ? (r.spotText || '') : '';
+    if (!text) { wx.showToast({ title: '这条记录还没有车位信息', icon: 'none' }); return; }
+    ensurePrivacyAuthorize()
+      .then(() => {
+        wx.setClipboardData({
+          data: text,
+          success: () => wx.showToast({ title: '车位已复制', icon: 'success' }),
+          fail: (err) => {
+            console.error('复制车位失败：', (err && err.errMsg) || '');
+            wx.showToast({ title: '复制失败，请长按车位信息手动复制', icon: 'none' });
+          }
+        });
+      })
+      .catch(() => wx.showToast({ title: '未同意隐私指引，暂时无法复制', icon: 'none' }));
+  },
+
+  // 首页手动切换充电状态：充电中 <-> 已充满
+  toggleRecordChargingStatus() {
+    const sel = this.data.selected;
+    if (!sel || !sel.chargingStatus) return;
+    const latest = store.loadRecords().find((x) => x.id === sel.id);
+    if (!latest || latest.status !== 'active') { this.refresh(); return; }
+    const toFull = latest.chargingStatus !== 'full';
+    latest.chargingStatus = toFull ? 'full' : 'charging';
+    latest.chargingFullAt = toFull ? Date.now() : null;
+    try {
+      store.upsertRecord(latest);
+    } catch (e) {
+      wx.showToast({ title: '保存失败，本地空间可能不足', icon: 'none' });
+      return;
+    }
+    this.refresh();
+    wx.showToast({ title: toFull ? '已标为已充满' : '已恢复充电中', icon: 'success' });
   },
 
   onFormFeeInput(e) {
@@ -994,6 +1067,18 @@ Page({
       wx.showToast({ title: '停车费规则请填数字，留空用已填的全局规则', icon: 'none' });
       return;
     }
+    let chargingStartedAt = null;
+    if (this.data.formCharging) {
+      chargingStartedAt = parseStartDateTime(this.data.formChargingDate, this.data.formChargingTime);
+      if (chargingStartedAt === null) {
+        wx.showToast({ title: '充电开始时间不正确，请重新选择', icon: 'none' });
+        return;
+      }
+      if (chargingStartedAt > Date.now()) {
+        wx.showToast({ title: '充电开始时间不能晚于现在', icon: 'none' });
+        return;
+      }
+    }
     const editingId = this.data.editingId;
     const existing = editingId
       ? store.loadRecords().find((r) => r.id === editingId)
@@ -1054,6 +1139,12 @@ Page({
       photos: this.data.formPhotos.slice(0, this.data.photoLimit),
       vehicleId: this.data.formVehicleId || '',
       parkingChargeType: chargeType,
+      chargingStatus: this.data.formCharging ? this.data.formChargingStatus : '',
+      chargingPileNote: this.data.formCharging ? String(this.data.formChargingPileNote || '').trim() : '',
+      chargingStartedAt: this.data.formCharging ? chargingStartedAt : null,
+      chargingFullAt: this.data.formCharging && this.data.formChargingStatus === 'full'
+        ? ((existing && existing.chargingStatus === 'full' && existing.chargingFullAt) || Date.now())
+        : null,
       feeSnapshot: null,
       feeRuleSnapshot: null,
       vehicleName: '',

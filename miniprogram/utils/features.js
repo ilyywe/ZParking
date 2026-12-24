@@ -4,7 +4,7 @@
  * 备份数值严格解析（布尔不转 1），并设时间/费用/条数上限。
  */
 const { distanceMeters, normalizeLocation } = require('./geo');
-const { nullableNumber, parseTimestamp, MAX_FEE_FIELD } = require('./time');
+const { nullableNumber, parseTimestamp, MAX_FEE_FIELD, formatDuration } = require('./time');
 
 const AUTO_RECOGNIZE_RADIUS = 300; // 米
 const MAX_FEE_SNAPSHOT = 1000000;
@@ -76,6 +76,21 @@ function mergedSpotNote(r) {
 function spotDisplayText(r) { return mergedSpotNote(r); }
 /** spotText 已组合展示全部车位信息，备注行不再单独重复显示。 */
 function separateNoteText() { return ''; }
+
+/** 充电桩标记：状态 ''/charging/full，手动切换；已充时长到充满时刻为止。 */
+function chargingInfo(r, now) {
+  const o = r || {};
+  const status = o.chargingStatus === 'charging' || o.chargingStatus === 'full' ? o.chargingStatus : '';
+  if (!status) return { enabled: false, status: '', statusText: '', text: '', pileNote: '', startedAt: null };
+  const startedAt = parseTimestamp(o.chargingStartedAt);
+  const fullAt = parseTimestamp(o.chargingFullAt);
+  const end = status === 'full' && fullAt !== null ? fullAt : (typeof now === 'number' ? now : Date.now());
+  const pileNote = typeof o.chargingPileNote === 'string' ? o.chargingPileNote.trim() : '';
+  const statusText = status === 'full' ? '已充满' : '充电中';
+  const duration = startedAt !== null && end >= startedAt ? formatDuration(end - startedAt) : '';
+  const text = statusText + (duration ? ' · 已充 ' + duration : '') + (pileNote ? ' · ' + pileNote : '');
+  return { enabled: true, status, statusText, text, pileNote, startedAt, durationText: duration };
+}
 
 /** 只截字符串/数字，布尔/对象/数组按空处理，避免分享出 "true"/"[object Object]"。 */
 function clip(v, n) {
@@ -223,7 +238,7 @@ function filterHistory(records, keyword) {
   list.forEach((r, idx) => {
     const fields = [r.parkingName, r.locationName, r.floor, r.area, r.spot,
       r.spot ? r.spot + '号车位' : '', r.spotText, r.note, r.address,
-      r.vehicleName, r.vehiclePlateTail,
+      r.vehicleName, r.vehiclePlateTail, r.chargingPileNote,
       r.vehiclePlateTail ? '尾号' + r.vehiclePlateTail : '', r.vehicleColor, r.createdText]
       .filter(Boolean).map((v) => String(v).toLowerCase());
     const hay = fields.join(' ');
@@ -375,6 +390,10 @@ function parseBackup(text) {
       vehiclePlateTail: str(r.vehiclePlateTail, 12), vehicleColor: str(r.vehicleColor, 20),
       parkingChargeType: r.parkingChargeType === 'free' || r.parkingChargeType === 'paid'
         ? r.parkingChargeType : '',
+      chargingStatus: r.chargingStatus === 'charging' || r.chargingStatus === 'full' ? r.chargingStatus : '',
+      chargingPileNote: str(r.chargingPileNote, 60),
+      chargingStartedAt: backupTimestamp(r.chargingStartedAt),
+      chargingFullAt: backupTimestamp(r.chargingFullAt),
       feeSnapshot,
       feeNotEstimated: status === 'ended' ? feeSnapshot === null : false,
       feeLockedAt: status === 'ended' ? backupTimestamp(r.feeLockedAt) : null,
@@ -454,5 +473,6 @@ module.exports = {
   mergedSpotNote,
   spotDisplayText,
   separateNoteText,
-  parseSpotSelection
+  parseSpotSelection,
+  chargingInfo
 };

@@ -2,7 +2,7 @@ const store = require('../../utils/store');
 const geo = require('../../utils/geo');
 const { ensurePrivacyAuthorize, classifyError } = require('../../utils/privacy');
 const { formatDuration, freeTimeStatus, calcFee, formatMoney } = require('../../utils/time');
-const { spotDisplayText } = require('../../utils/features');
+const { spotDisplayText, chargingInfo } = require('../../utils/features');
 
 /** 标注图标识：文件名带 _annotated 标记，或记录 annotatedPhotos 列表命中（旧标注图靠后者）。 */
 function isAnnotatedPhoto(record, photoPath) {
@@ -27,6 +27,9 @@ Page({
     chargeText: '',
     freeText: '',
     freeState: '',
+    chargingText: '',
+    chargingStatus: '',
+    canCopySpot: false,
     distanceText: '',
     directionText: '',
     arrowDeg: 0,
@@ -73,7 +76,8 @@ Page({
         }))
       }),
       hasLocation: geo.isValidLocation(record.latitude, record.longitude),
-      spotBig: spotDisplayText(record) || '未填写车位信息'
+      spotBig: spotDisplayText(record) || '未填写车位信息',
+      canCopySpot: !!spotDisplayText(record)
     });
     this.refreshTime();
     return true;
@@ -127,7 +131,9 @@ Page({
       durationText: formatDuration(Date.now() - r.createdAt),
       feeText: estimated.fee === null ? '' : formatMoney(estimated.fee),
       freeText: free.enabled ? free.text : '',
-      freeState: free.state
+      freeState: free.state,
+      chargingText: chargingInfo(r).text,
+      chargingStatus: chargingInfo(r).status
     });
   },
 
@@ -227,6 +233,41 @@ Page({
         this.setData({ compassUnavailable: true });
       }
     }, 4000);
+  },
+
+  copySpot() {
+    const text = this.data.canCopySpot ? this.data.spotBig : '';
+    if (!text) { wx.showToast({ title: '这条记录还没有车位信息', icon: 'none' }); return; }
+    ensurePrivacyAuthorize()
+      .then(() => {
+        wx.setClipboardData({
+          data: text,
+          success: () => wx.showToast({ title: '车位已复制', icon: 'success' }),
+          fail: (err) => {
+            console.error('复制车位失败：', (err && err.errMsg) || '');
+            wx.showToast({ title: '复制失败，请长按车位信息手动复制', icon: 'none' });
+          }
+        });
+      })
+      .catch(() => wx.showToast({ title: '未同意隐私指引，暂时无法复制', icon: 'none' }));
+  },
+
+  toggleRecordChargingStatus() {
+    const r = this.data.record;
+    if (!r || !this.data.chargingStatus) return;
+    const latest = store.getRecordById(r.id);
+    if (!latest || latest.status !== 'active') { this.reloadRecord(); return; }
+    const toFull = latest.chargingStatus !== 'full';
+    latest.chargingStatus = toFull ? 'full' : 'charging';
+    latest.chargingFullAt = toFull ? Date.now() : null;
+    try {
+      store.upsertRecord(latest);
+    } catch (e) {
+      wx.showToast({ title: '保存失败，本地空间可能不足', icon: 'none' });
+      return;
+    }
+    this.reloadRecord();
+    wx.showToast({ title: toFull ? '已标为已充满' : '已恢复充电中', icon: 'success' });
   },
 
   previewPhoto(e) {
