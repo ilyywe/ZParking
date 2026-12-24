@@ -215,10 +215,12 @@ button::after {
 }
 
 .field-textarea {
-  height: auto;
-  min-height: 132rpx;
+  height: 144rpx;
+  min-height: 144rpx;
+  max-height: 144rpx;
   padding: 20rpx 22rpx;
   line-height: 1.5;
+  box-sizing: border-box;
 }
 .textarea-placeholder { line-height: 1.5; }
 .input-placeholder {

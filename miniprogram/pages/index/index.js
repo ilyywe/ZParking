@@ -21,6 +21,10 @@ function quickChipsOf(form) {
     areaQuickChips: AREA_QUICK.map((label) => ({ label, value: label, active: f.area === label }))
   };
 }
+function isFavoriteSaved(parkingName, favorites) {
+  const name = String(parkingName || '').trim();
+  return !!name && (favorites || []).some((f) => String(f.name || '').trim() === name);
+}
 /** 定位展示文本：坐标保留 6 位小数，精度取整。 */
 function withLocationText(loc) {
   if (!loc) return null;
@@ -194,6 +198,7 @@ Page({
     formVehicleId: '',
     recognizedTip: '',
     formFavoriteId: '',
+    formFavoriteSaved: false,
     formChargeType: '',
     formFee: { freeMinutes: '', hourlyFee: '', capFee: '' },
     // 停车开始时间（可调整）：日期 + 时间两个 picker
@@ -261,6 +266,7 @@ Page({
     const effVehicleId = patch.formVehicleId !== undefined ? patch.formVehicleId : this.data.formVehicleId;
     const effEditingId = patch.editingId !== undefined ? patch.editingId : this.data.editingId;
     const effForm = patch.form !== undefined ? patch.form : this.data.form;
+    const favorites = store.getFavorites();
     const quickChips = quickChipsOf(effForm);
     this.setData(Object.assign({}, patch, {
       premium,
@@ -270,7 +276,8 @@ Page({
       selected,
       photoLimit: premium ? config.PREMIUM_PHOTO_LIMIT : config.FREE_PHOTO_LIMIT,
       vehicles: store.getVehicles(),
-      favorites: store.getFavorites(),
+      favorites,
+      formFavoriteSaved: isFavoriteSaved(effForm && effForm.parkingName, favorites),
       vehicleConflictText: formVisible ? this.vehicleConflictTextFor(effVehicleId, effEditingId) : '',
       floorQuickChips: quickChips.floorQuickChips,
       areaQuickChips: quickChips.areaQuickChips
@@ -358,6 +365,7 @@ Page({
       // 只有一辆车时默认选中，省一步点选
       recognizedTip: '',
       formFavoriteId: '',
+      formFavoriteSaved: false,
       formChargeType: '',
       formFee: { freeMinutes: '', hourlyFee: '', capFee: '' },
       formStartDate: dateValueOf(now),
@@ -400,6 +408,7 @@ Page({
       formPhotoItems: photoItemsOf(r.photos, r.annotatedPhotos),
       recognizedTip: '',
       formFavoriteId: (r.feeRuleSnapshot && r.feeRuleSnapshot.favoriteId) || '',
+      formFavoriteSaved: isFavoriteSaved(r.parkingName, this.data.favorites),
       formChargeType: chargeType,
       formFee: editFee,
       formStartDate: dateValueOf(r.createdAt),
@@ -452,7 +461,7 @@ Page({
       area: favSpot.area || cur.area || '',
       note: cur.note || favSpot.note
     });
-    const patch = Object.assign({ form, formFavoriteId: fav.id, recognizedTip: '' }, quickChipsOf(form), chargePatchFromFavorite(fav));
+    const patch = Object.assign({ form, formFavoriteId: fav.id, formFavoriteSaved: true, recognizedTip: '' }, quickChipsOf(form), chargePatchFromFavorite(fav));
     if (patch.formChargeType === undefined) patch.formChargeType = baseData.formChargeType;
     if (patch.formFee === undefined) patch.formFee = cloneJson(baseData.formFee);
     if (!baseData.formLocation && geo.isValidLocation(fav.latitude, fav.longitude)) {
@@ -479,16 +488,17 @@ Page({
       const restored = restoredFormState(bring.before, bring.after, this.data);
       if (bring.source === 'auto') this._autoDismissedFavoriteId = favId;
       this._favoriteBring = null;
-      this.setData(Object.assign({}, restored, quickChipsOf(restored.form)));
+      this.setData(Object.assign({}, restored, quickChipsOf(restored.form), { formFavoriteSaved: isFavoriteSaved(restored.form.parkingName, this.data.favorites) }));
     } else {
       // 编辑已有记录时绑定的常用停车场没有带出快照，只解除绑定，不动记录本身字段
       this._favoriteBring = null;
-      this.setData({ formFavoriteId: '', recognizedTip: '' });
+      this.setData({ formFavoriteId: '', formFavoriteSaved: isFavoriteSaved(this.data.form.parkingName, this.data.favorites), recognizedTip: '' });
     }
     wx.showToast({ title: '已取消常用停车场带出', icon: 'none' });
   },
 
   saveAsFavorite() {
+    if (this.data.formFavoriteSaved) return;
     const form = this.data.form;
     const name = form.parkingName.trim();
     if (!name) {
@@ -503,7 +513,7 @@ Page({
       // 名称相同，保存记录时仍会按名称绑定这个常用停车场的费率。
       if (this.data.formFavoriteId !== existingFav.id &&
           !(this._favoriteBring && this._favoriteBring.id !== existingFav.id)) {
-        this.setData({ formFavoriteId: existingFav.id });
+        this.setData({ formFavoriteId: existingFav.id, formFavoriteSaved: true });
       }
       wx.showToast({
         title: '已是常用停车场，未覆盖原备注/费率/位置；修改请到车库编辑',
@@ -585,7 +595,9 @@ Page({
 
   onFieldInput(e) {
     const field = e.currentTarget.dataset.field;
-    this.setData({ ['form.' + field]: e.detail.value });
+    const patch = { ['form.' + field]: e.detail.value };
+    if (field === 'parkingName') patch.formFavoriteSaved = isFavoriteSaved(e.detail.value, this.data.favorites);
+    this.setData(patch);
   },
 
   // 快捷按钮只切换选中状态，不往备注里写任何内容
@@ -638,6 +650,7 @@ Page({
     const patch = Object.assign({
       form,
       formFavoriteId: fav.id,
+      formFavoriteSaved: isFavoriteSaved(form.parkingName, this.data.favorites),
       recognizedTip: '已识别常用停车场「' + fav.name + '」，只补了空着的名称/备注/收费信息；不对就点上方「' + fav.name + '」取消带出'
     }, quickChipsOf(form), chargePatchOnlyEmpty(fav, this.data));
     this._favoriteBring = {
@@ -800,7 +813,7 @@ Page({
       const restored = restoredFormState(bring.before, bring.after, this.data);
       restored.formLocation = null;
       this._favoriteBring = null;
-      this.setData(Object.assign({}, restored, quickChipsOf(restored.form)));
+      this.setData(Object.assign({}, restored, quickChipsOf(restored.form), { formFavoriteSaved: isFavoriteSaved(restored.form.parkingName, this.data.favorites) }));
       return;
     }
     // 手动选的常用停车场只清坐标，名称/收费带出保留；取消带出点上方常用停车场

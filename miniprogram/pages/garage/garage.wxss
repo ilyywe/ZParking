@@ -22,3 +22,6 @@
 .chip-sm { min-height: 56rpx; padding: 4rpx 26rpx; font-size: 27rpx; }
 .chip-row-quick { flex-wrap: nowrap; gap: 10rpx; }
 .chip-row-quick .chip-sm { flex: 1 1 0; min-width: 0; padding: 4rpx 0; font-size: 26rpx; white-space: nowrap; }
+
+.form-card { border-top: 4rpx solid #eef1fe; }
+.empty-tip { padding: 8rpx 0 4rpx; }
