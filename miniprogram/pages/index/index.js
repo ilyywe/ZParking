@@ -6,6 +6,9 @@ const { ensurePrivacyAuthorize, classifyError } = require('../../utils/privacy')
 const geo = require('../../utils/geo');
 const { formatDateTime, formatDuration, calcFee, formatMoney, freeTimeStatus } = require('../../utils/time');
 const { buildShareQuery, findNearbyFavorite, parseSpotSelection, spotDisplayText, chargingInfo } = require('../../utils/features');
+const { buildAtlas } = require('../../utils/stats');
+const { buildProvinceAtlas } = require('../../utils/chinaMap');
+const { renderChinaCanvas } = require('../../utils/chinaMapDraw');
 
 function spotTextOf(r) { return spotDisplayText(r); }
 
@@ -219,7 +222,16 @@ Page({
     formStartMaxDate: '',
     // 同车已有进行中记录时的表单内提醒
     vehicleConflictText: '',
-    shareConfirmVisible: false
+    shareConfirmVisible: false,
+    atlasLitCount: 0,
+    atlasTotalCount: 0,
+    atlasLitNamesText: '',
+    provinceLitCount: 0,
+    provinceLitNames: [],
+    provinceChips: [],
+    provinceMoreCount: 0,
+    provinceProgress: 0,
+    atlasProgress: 0
     // 定位提示不存状态：详情/表单按当前定位三态（无定位/精度差/正常）互斥派生，
     // 定位失败只弹一次窗，不再叠加横幅，避免重复与过期误报。
   },
@@ -284,6 +296,9 @@ Page({
     const effVehicle = vehiclesNow.find((v) => v.id === effVehicleId);
     const formIsEv = !!(effVehicle && effVehicle.powerType === 'ev') || (!effVehicleId && !!effTempEv);
     const quickChips = quickChipsOf(effForm);
+    const allRecords = store.getHistoryRecords().concat(store.getActiveRecords());
+    const atlas = buildAtlas(allRecords, favorites);
+    const provinceAtlas = buildProvinceAtlas(allRecords);
     this.setData(Object.assign({}, patch, {
       premium,
       showPremiumFeatures,
@@ -296,9 +311,18 @@ Page({
       favorites,
       formFavoriteSaved: isFavoriteSaved(effForm && effForm.parkingName, favorites),
       vehicleConflictText: formVisible ? this.vehicleConflictTextFor(effVehicleId, effEditingId) : '',
+      atlasLitCount: atlas.litCount,
+      atlasTotalCount: atlas.totalCount,
+      atlasLitNamesText: atlas.places.filter((x) => x.lit).slice(0, 4).map((x) => x.name).join('、'),
+      provinceLitCount: provinceAtlas.litCount,
+      provinceLitNames: provinceAtlas.litNames,
+      provinceChips: provinceAtlas.litNames.slice(0, 6),
+      provinceMoreCount: Math.max(0, provinceAtlas.litCount - 6),
+      provinceProgress: provinceAtlas.totalCount ? Math.round(provinceAtlas.litCount / provinceAtlas.totalCount * 100) : 0,
+      atlasProgress: atlas.totalCount ? Math.round(atlas.litCount / atlas.totalCount * 100) : 0,
       floorQuickChips: quickChips.floorQuickChips,
       areaQuickChips: quickChips.areaQuickChips
-    }));
+    }), () => { if (!this.data.formVisible) renderChinaCanvas(this, '#provinceCanvasMini', provinceAtlas.litNames, false); });
   },
 
   onShareAppMessage(options) {
@@ -326,6 +350,11 @@ Page({
     this.setData({ shareConfirmVisible: false });
   },
   noop() {},
+  goAtlas() {
+    if (this._navBusy) return;
+    this._navBusy = true;
+    wx.navigateTo({ url: '/pages/stats/stats', complete: () => { setTimeout(() => { this._navBusy = false; }, 600); } });
+  },
 
   vehicleConflictFor(vehicleId, editingId) {
     if (!vehicleId) return null;

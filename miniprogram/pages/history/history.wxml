@@ -3,7 +3,7 @@
     <input class="field-input search-input" placeholder-class="input-placeholder" placeholder="搜索停车场/车位/备注（含正在停车）" value="{{keyword}}" bindinput="onSearchInput" confirm-type="search" />
     <view class="search-clear" wx:if="{{keyword}}" bindtap="clearSearch">清除</view>
   </view>
-  <!-- 正在停车：默认展开，轻点头部可收起 -->
+  <!-- 正在停车：与历史记录一样默认折叠，轻点头部展开/收起 -->
   <view class="card active-card" wx:for="{{filteredActiveRecords}}" wx:key="id">
     <view class="fold-head" data-id="{{item.id}}" bindtap="toggleActive">
       <view class="fold-main">
@@ -122,5 +122,5 @@
     <button class="btn-danger clear-btn" bindtap="clearAll">清空全部历史记录</button>
   </block>
 
-  <button class="btn-soft stats-btn" wx:if="{{allRecords.length}}" bindtap="goStats">查看停车统计</button>
+  <button class="btn-soft stats-btn" wx:if="{{allRecords.length}}" bindtap="goStats">查看统计与停车场图鉴</button>
 </view>

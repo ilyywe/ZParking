@@ -1,6 +1,8 @@
 const store = require('../../utils/store');
-const { buildStats, recordFee, monthKey } = require('../../utils/stats');
-const { formatDuration, formatMoney } = require('../../utils/time');
+const { buildStats, buildAtlas, recordFee, monthKey } = require('../../utils/stats');
+const { formatDate, formatDuration, formatMoney } = require('../../utils/time');
+const { buildProvinceAtlas } = require('../../utils/chinaMap');
+const { renderChinaCanvas } = require('../../utils/chinaMapDraw');
 
 /**
  * 费用口径与历史页统一（utils/stats.recordFee）：
@@ -20,10 +22,22 @@ Page({
     chargingCount: 0,
     chargingDurationText: '',
     chargingFeeText: '',
-    byVehicle: []
+    byVehicle: [],
+    atlasPlaces: [],
+    atlasLitCount: 0,
+    atlasTotalCount: 0,
+    provinceLitNames: [],
+    provinceLitCount: 0,
+    provinceTotalCount: 34,
+    provinceLitNamesText: '',
+    provinceProgress: 0,
+    atlasProgress: 0
   },
   onShow() {
     const history = store.getHistoryRecords();
+    const allRecords = history.concat(store.getActiveRecords());
+    const atlas = buildAtlas(allRecords, store.getFavorites());
+    const provinceAtlas = buildProvinceAtlas(allRecords);
     const feeSettings = store.getFeeSettings();
     const stats = buildStats(history, feeSettings);
 
@@ -54,6 +68,19 @@ Page({
     const chargingMinutesTotal = stats.months.reduce((sum, m) => sum + (m.chargingMinutes || 0), 0);
     const chargingFeeTotal = Math.round(stats.months.reduce((sum, m) => sum + (m.chargingFee || 0), 0) * 100) / 100;
     this.setData({
+      provinceLitNames: provinceAtlas.litNames,
+      provinceLitCount: provinceAtlas.litCount,
+      provinceTotalCount: provinceAtlas.totalCount,
+      provinceLitNamesText: provinceAtlas.litNames.join('、'),
+      provinceProgress: provinceAtlas.totalCount ? Math.round(provinceAtlas.litCount / provinceAtlas.totalCount * 100) : 0,
+      atlasProgress: atlas.totalCount ? Math.round(atlas.litCount / atlas.totalCount * 100) : 0,
+      atlasLitCount: atlas.litCount,
+      atlasTotalCount: atlas.totalCount,
+      atlasPlaces: atlas.places.map((p) => Object.assign({}, p, {
+        durationText: p.minutes < 1 ? '不足1分钟' : formatDuration(p.minutes * 60000),
+        firstText: p.firstAt ? formatDate(p.firstAt) : '',
+        lastText: p.lastAt ? formatDate(p.lastAt) : ''
+      })),
       chargingCount,
       chargingDurationText: chargingMinutesTotal < 1 ? '不足1分钟' : formatDuration(chargingMinutesTotal * 60000),
       chargingFeeText: chargingFeeTotal > 0 ? formatMoney(chargingFeeTotal) : '',
@@ -90,7 +117,7 @@ Page({
           feeNote: c.unestimated ? '未估算 ' + c.unestimated + ' 次' : ''
         });
       })
-    });
+    }, () => { renderChinaCanvas(this, '#provinceCanvas', provinceAtlas.litNames, true); });
   },
   goParking() {
     wx.switchTab({ url: '/pages/index/index' });

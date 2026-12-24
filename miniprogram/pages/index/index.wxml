@@ -282,6 +282,34 @@
 
   <button class="btn-ghost big-btn" wx:if="{{!formVisible && activeRecords.length && (premium || showPremiumFeatures)}}" bindtap="startCreate">再记一个停车位置</button>
 
+  <!-- 停车场图鉴/省份地图预览：首页中下部展示，点进图鉴详情 -->
+  <view class="card atlas-preview" wx:if="{{!formVisible}}" bindtap="goAtlas" hover-class="atlas-preview-press">
+    <view class="atlas-preview-head">
+      <view class="card-title atlas-preview-title">停车场图鉴</view>
+      <text class="atlas-preview-more">查看详情 ›</text>
+    </view>
+    <view class="atlas-metrics">
+      <view class="atlas-metric">
+        <text class="atlas-metric-num">{{atlasLitCount}}</text>
+        <text class="atlas-metric-label">已点亮停车场</text>
+      </view>
+      <view class="atlas-metric-divider"></view>
+      <view class="atlas-metric">
+        <text class="atlas-metric-num">{{provinceLitCount}}<text class="atlas-metric-total"> / 34</text></text>
+        <text class="atlas-metric-label">已点亮省份</text>
+      </view>
+    </view>
+    <view class="atlas-progress"><view class="atlas-progress-fill" style="width: {{provinceProgress}}%"></view></view>
+    <view class="atlas-chips" wx:if="{{provinceChips.length}}">
+      <text class="atlas-chip" wx:for="{{provinceChips}}" wx:key="*this">{{item}}</text>
+      <text class="atlas-chip atlas-chip-more" wx:if="{{provinceMoreCount}}">+{{provinceMoreCount}}</text>
+    </view>
+    <view class="muted atlas-preview-names" wx:elif="{{atlasLitNamesText}}">{{atlasLitNamesText}}{{atlasLitCount > 4 ? ' 等' : ''}}</view>
+    <view class="muted atlas-preview-names" wx:else>带定位记录一次停车，去过的停车场和省份会在这里逐个点亮。</view>
+    <canvas type="2d" id="provinceCanvasMini" class="province-canvas-mini" bindtap="goAtlas"></canvas>
+    <view class="muted atlas-preview-note">中国省份示意图，非测绘地图</view>
+  </view>
+
   <!-- 分享前确认：明确提示含精确位置 -->
   <view class="share-mask" wx:if="{{shareConfirmVisible && selected}}" catchtap="closeShareConfirm">
     <view class="share-panel" catchtap="noop">

@@ -116,10 +116,10 @@ Page({
       Object.assign({}, r, { expanded: !!this.data.expandedIds[r.id] }));
   },
 
-  /** 正在停车默认展开，用户手动收起后保持收起。 */
+  /** 正在停车与历史记录一样默认折叠，轻点展开。 */
   withActiveExpanded(list) {
     return list.map((r) =>
-      Object.assign({}, r, { expanded: this.data.activeExpandedIds[r.id] !== false }));
+      Object.assign({}, r, { expanded: !!this.data.activeExpandedIds[r.id] }));
   },
 
   /** 搜索/分页变化后统一刷新列表状态。 */
@@ -155,11 +155,11 @@ Page({
     const id = e.currentTarget.dataset.id;
     if (!id) return;
     const activeExpandedIds = Object.assign({}, this.data.activeExpandedIds);
-    activeExpandedIds[id] = activeExpandedIds[id] === false ? true : false;
+    activeExpandedIds[id] = !activeExpandedIds[id];
     this.setData({
       activeExpandedIds,
       filteredActiveRecords: this.data.filteredActiveRecords.map((r) =>
-        r.id === id ? Object.assign({}, r, { expanded: activeExpandedIds[id] !== false }) : r)
+        r.id === id ? Object.assign({}, r, { expanded: !!activeExpandedIds[id] }) : r)
     });
   },
 
@@ -183,7 +183,7 @@ Page({
   },
 
   onSearchInput(e) {
-    // 搜索后重置到第一页并恢复默认折叠（正在停车展开、历史收起）
+    // 搜索后重置到第一页并恢复默认折叠（正在停车和历史都收起）
     this.setData({ expandedIds: {}, activeExpandedIds: {} }, () => {
       this.applyList(e.detail.value, 1);
     });

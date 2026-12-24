@@ -157,4 +157,61 @@ function buildStats(historyRecords, feeSettings) {
   return { months, topPlaces, byVehicle };
 }
 
-module.exports = { buildStats, recordFee, recordMinutes, monthKey };
+/**
+ * 停车场图鉴：去过的逐个点亮，未去过的常用停车场灰色待点亮。
+ * 数据来自历史 + 正在停车记录（按停车场名称归组，同名合并）与常用停车场。
+ * 返回 { litCount, totalCount, places: [{name, lit, isFavorite, count,
+ *   firstAt, lastAt, minutes, activeCount}] }
+ * 点亮在前（次数多、最近去过优先），待点亮在后（按名称）。
+ * 正在停车的时长按 now 实时计入总时长；时间无效的记录不点亮。
+ */
+function placeNameOf(obj) {
+  return String((obj && (obj.parkingName || obj.locationName || obj.name)) || '').trim();
+}
+
+function buildAtlas(records, favorites, nowTs) {
+  const now = validTimestamp(nowTs) || Date.now();
+  const map = new Map();
+  const ensure = (name) => {
+    if (!map.has(name)) {
+      map.set(name, {
+        name, lit: false, isFavorite: false, count: 0,
+        firstAt: null, lastAt: null, minutes: 0, activeCount: 0
+      });
+    }
+    return map.get(name);
+  };
+  (Array.isArray(favorites) ? favorites : []).forEach((f) => {
+    const name = placeNameOf(f);
+    if (name) ensure(name).isFavorite = true;
+  });
+  (Array.isArray(records) ? records : []).forEach((r) => {
+    if (!r || typeof r !== 'object') return;
+    const createdAt = validTimestamp(r.createdAt);
+    if (createdAt === null) return;
+    const place = ensure(placeNameOf(r) || '未命名停车场');
+    place.lit = true;
+    place.count += 1;
+    if (place.firstAt === null || createdAt < place.firstAt) place.firstAt = createdAt;
+    if (place.lastAt === null || createdAt > place.lastAt) place.lastAt = createdAt;
+    if (isEnded(r)) {
+      place.minutes += Math.max(0, recordMinutes(r) || 0);
+    } else {
+      place.activeCount += 1;
+      place.minutes += Math.min(MAX_DURATION_MINUTES,
+        Math.max(0, Math.floor((now - createdAt) / 60000)));
+    }
+  });
+  const places = Array.from(map.values()).sort((a, b) => {
+    if (a.lit !== b.lit) return a.lit ? -1 : 1;
+    if (a.lit) return b.count - a.count || (b.lastAt || 0) - (a.lastAt || 0);
+    return a.name.localeCompare(b.name, 'zh');
+  });
+  return {
+    litCount: places.filter((p) => p.lit).length,
+    totalCount: places.length,
+    places
+  };
+}
+
+module.exports = { buildStats, buildAtlas, recordFee, recordMinutes, monthKey };
