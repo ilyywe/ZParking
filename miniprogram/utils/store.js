@@ -384,10 +384,18 @@ function sanitizeRecord(r) {
   out.parkingChargeType = r.parkingChargeType === 'free' || r.parkingChargeType === 'paid'
     ? r.parkingChargeType : '';
   out.feeRuleSnapshot = normalizeFeeRuleSnapshot(r.feeRuleSnapshot);
-  out.chargingStatus = r.chargingStatus === 'charging' || r.chargingStatus === 'full' ? r.chargingStatus : '';
+  out.vehiclePowerType = r.vehiclePowerType === 'ev' ? 'ev' : 'fuel';
+  out.chargingStatus = ['waiting','charging','full'].indexOf(r.chargingStatus) >= 0 ? r.chargingStatus : '';
+  out.chargingSpeed = out.chargingStatus && (r.chargingSpeed === 'fast' || r.chargingSpeed === 'slow') ? r.chargingSpeed : '';
+  out.chargingFee = out.chargingStatus ? moneyField(r.chargingFee) : null;
   out.chargingPileNote = out.chargingStatus ? strField(r.chargingPileNote, 120).trim() : '';
   out.chargingStartedAt = out.chargingStatus ? strictTimestamp(r.chargingStartedAt) : null;
   out.chargingFullAt = out.chargingStatus === 'full' ? strictTimestamp(r.chargingFullAt) : null;
+  // 充电开始不能早于停车开始；充满时刻不能早于充电开始（旧/篡改数据钳制）
+  if (out.chargingStartedAt !== null && out.chargingStartedAt < createdAt) out.chargingStartedAt = createdAt;
+  if (out.chargingFullAt !== null && out.chargingStartedAt !== null && out.chargingFullAt < out.chargingStartedAt) out.chargingFullAt = out.chargingStartedAt;
+  out.chargingEndedAt = out.chargingStatus && out.status === 'ended'
+    ? (strictTimestamp(r.chargingEndedAt) || out.endedAt) : null;
   // 结束未估算标记：已结束且无费用快照 = 当时未估算，历史/统计永不追溯补算。
   // 旧数据无此标记也按此归一化，避免之后填了全局费率被追溯。
   out.feeNotEstimated = out.status === 'ended' ? out.feeSnapshot === null : false;
@@ -405,6 +413,7 @@ function sanitizeVehicle(v) {
   out.name = strField(v.name, 80).trim();
   out.plateTail = strField(v.plateTail, 20);
   out.color = strField(v.color, 40);
+  out.powerType = v.powerType === 'ev' ? 'ev' : 'fuel'; // 旧车辆默认燃油，可编辑改新能源
   return out;
 }
 
@@ -564,6 +573,8 @@ function finalizeEndedRecord(record, endedAt) {
     record.feeNotEstimated = record.feeSnapshot === null;
   }
   record.feeLockedAt = endTs;
+  // 结束停车即结束充电：落充电结束时刻，历史已充时长不再随时间涨
+  if (record.chargingStatus) record.chargingEndedAt = endTs;
   return record;
 }
 
@@ -620,6 +631,27 @@ function endRecord(id, endedAt, options) {
   const record = list[idx];
   if (record.status === 'ended') return record;
   finalizeEndedRecord(record, endedAt);
+  list[idx] = record;
+  saveRecords(list, options);
+  return record;
+}
+
+/** 撤销结束停车（误操作恢复）：清结束快照与充电结束时刻，回到进行中。 */
+function reopenRecord(id, options) {
+  const loaded = loadRecordsResult();
+  if (!loaded.ok) { notifyStorageError(loaded.error); throw loaded.error; }
+  const list = loaded.records;
+  const idx = list.findIndex((r) => r.id === id);
+  if (idx < 0) return null;
+  const record = list[idx];
+  if (record.status !== 'ended') return record;
+  record.status = 'active';
+  record.endedAt = null;
+  record.durationMinutesSnapshot = null;
+  record.feeSnapshot = null;
+  record.feeNotEstimated = false;
+  record.feeLockedAt = null;
+  record.chargingEndedAt = null;
   list[idx] = record;
   saveRecords(list, options);
   return record;
@@ -831,6 +863,7 @@ module.exports = {
   upsertRecord,
   updateRecordNote,
   endRecord,
+  reopenRecord,
   deleteRecord,
   getRecordById,
   getUnlockUntil,

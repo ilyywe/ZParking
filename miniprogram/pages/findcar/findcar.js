@@ -28,6 +28,8 @@ Page({
     freeText: '',
     freeState: '',
     chargingText: '',
+    chargingWarningText: '',
+    chargingFeeText: '',
     chargingStatus: '',
     canCopySpot: false,
     distanceText: '',
@@ -133,6 +135,8 @@ Page({
       freeText: free.enabled ? free.text : '',
       freeState: free.state,
       chargingText: chargingInfo(r).text,
+      chargingWarningText: chargingInfo(r).warningText,
+      chargingFeeText: chargingInfo(r).chargingFeeText,
       chargingStatus: chargingInfo(r).status
     });
   },
@@ -257,8 +261,10 @@ Page({
     if (!r || !this.data.chargingStatus) return;
     const latest = store.getRecordById(r.id);
     if (!latest || latest.status !== 'active') { this.reloadRecord(); return; }
-    const toFull = latest.chargingStatus !== 'full';
+    const wasWaiting = latest.chargingStatus === 'waiting';
+    const toFull = latest.chargingStatus === 'charging';
     latest.chargingStatus = toFull ? 'full' : 'charging';
+    if (wasWaiting) latest.chargingStartedAt = Date.now();
     latest.chargingFullAt = toFull ? Date.now() : null;
     try {
       store.upsertRecord(latest);
@@ -267,7 +273,7 @@ Page({
       return;
     }
     this.reloadRecord();
-    wx.showToast({ title: toFull ? '已标为已充满' : '已恢复充电中', icon: 'success' });
+    wx.showToast({ title: wasWaiting ? '已开始充电' : toFull ? '已标为已充满' : '已恢复充电中', icon: 'success' });
   },
 
   previewPhoto(e) {
@@ -286,7 +292,7 @@ Page({
     this._modalBusy = true;
     wx.showModal({
       title: '结束停车',
-      content: '确认已经找到车并结束这次停车？记录会移入历史记录。',
+      content: (r.chargingStatus === 'charging' ? '车辆还在充电中，结束停车将停止充电计时。' : r.chargingStatus === 'waiting' ? '车辆还在排队等桩，结束停车将停止排队计时。' : '') + '确认已经找到车并结束这次停车？记录会移入历史记录。',
       confirmText: '结束停车',
       cancelText: '再想想',
       success: (res) => {
@@ -305,10 +311,28 @@ Page({
           this.reloadRecord();
           return;
         }
-        this.cleanup();
-        this.setData({ record: null });
-        wx.showToast({ title: '已结束，记录移入历史', icon: 'success' });
-        this._navTimer = setTimeout(() => wx.switchTab({ url: '/pages/index/index' }), 600);
+        wx.showModal({
+          title: '已结束停车',
+          content: '记录已移入历史。点错了可以撤销，恢复为正在停车。',
+          confirmText: '知道了',
+          cancelText: '撤销结束',
+          success: (m) => {
+            if (m.cancel) {
+              try { store.reopenRecord(r.id); } catch (e) { wx.showToast({ title: '撤销失败，请重试', icon: 'none' }); return; }
+              wx.showToast({ title: '已恢复正在停车', icon: 'success' });
+              this.reloadRecord();
+              return;
+            }
+            this.cleanup();
+            this.setData({ record: null });
+            this._navTimer = setTimeout(() => wx.switchTab({ url: '/pages/index/index' }), 300);
+          },
+          fail: () => {
+            this.cleanup();
+            this.setData({ record: null });
+            this._navTimer = setTimeout(() => wx.switchTab({ url: '/pages/index/index' }), 300);
+          }
+        });
       },
       fail: () => { this._modalBusy = false; }
     });

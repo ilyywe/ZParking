@@ -4,8 +4,10 @@ const ad = require('../../utils/ad');
 const photosUtil = require('../../utils/photos');
 const geo = require('../../utils/geo');
 const { formatDateTime, formatDuration, calcFee, formatMoney } = require('../../utils/time');
-const { filterHistory, spotDisplayText } = require('../../utils/features');
+const { filterHistory, spotDisplayText, chargingInfo } = require('../../utils/features');
 const { recordFee } = require('../../utils/stats');
+
+const PAGE_SIZE = 10;
 
 /** 标注图标识：文件名带 _annotated 标记，或记录 annotatedPhotos 列表命中（旧标注图靠后者）。 */
 function isAnnotatedPhoto(record, photoPath) {
@@ -42,6 +44,8 @@ function decorate(r, feeSettings) {
     feeEstimated,
     feeText: feeEstimated ? formatMoney(feeValue) : (ended || chargeType === 'paid' ? '未估算' : ''),
     chargeText: chargeType === 'free' ? '免费停车' : chargeType === 'paid' ? '收费停车' : '',
+    chargingText: chargingInfo(r).text,
+    chargingFeeText: chargingInfo(r).chargingFeeText,
     vehicleText: r.vehicleName ? r.vehicleName + (r.vehiclePlateTail ? ' · 车牌尾号 ' + r.vehiclePlateTail : '') + (r.vehicleColor ? ' · ' + r.vehicleColor : '') : '',
     photoItems: (r.photos || []).map((photo) => ({ path: photo, annotated: isAnnotatedPhoto(r, photo) })),
     hasLocation
@@ -53,10 +57,16 @@ Page({
     premium: false,
     showPremiumFeatures: config.SHOW_PREMIUM_FEATURES,
     records: [],
+    filteredRecords: [],
     allRecords: [],
     activeRecords: [],
     filteredActiveRecords: [],
-    keyword: ''
+    keyword: '',
+    page: 1,
+    totalPages: 1,
+    totalCount: 0,
+    expandedIds: {},
+    activeExpandedIds: {}
   },
 
   onShow() {
@@ -81,15 +91,88 @@ Page({
     // 未结束的当前停车也显示在历史页顶部，结束前一直可见；搜索同时覆盖正在停车
     const activeRecords = store.getActiveRecords().map((r) => decorate(r, feeSettings));
     const keyword = (allRecords.length || activeRecords.length) ? this.data.keyword : '';
+    const filteredRecords = filterHistory(allRecords, keyword);
+    const totalPages = Math.max(1, Math.ceil(filteredRecords.length / PAGE_SIZE));
+    const page = Math.min(Math.max(1, this.data.page || 1), totalPages);
     this.setData({
       premium,
       showPremiumFeatures,
       activeRecords,
-      filteredActiveRecords: filterHistory(activeRecords, keyword),
+      filteredActiveRecords: this.withActiveExpanded(filterHistory(activeRecords, keyword)),
       allRecords,
       keyword,
-      records: filterHistory(allRecords, keyword)
+      filteredRecords,
+      totalCount: filteredRecords.length,
+      totalPages,
+      page,
+      records: this.pageSlice(filteredRecords, page)
     });
+  },
+
+  /** 当前页记录（每页 10 条），并带上折叠展开状态。 */
+  pageSlice(filteredRecords, page) {
+    const start = (page - 1) * PAGE_SIZE;
+    return filteredRecords.slice(start, start + PAGE_SIZE).map((r) =>
+      Object.assign({}, r, { expanded: !!this.data.expandedIds[r.id] }));
+  },
+
+  /** 正在停车默认展开，用户手动收起后保持收起。 */
+  withActiveExpanded(list) {
+    return list.map((r) =>
+      Object.assign({}, r, { expanded: this.data.activeExpandedIds[r.id] !== false }));
+  },
+
+  /** 搜索/分页变化后统一刷新列表状态。 */
+  applyList(keyword, page) {
+    const filteredRecords = filterHistory(this.data.allRecords, keyword);
+    const totalPages = Math.max(1, Math.ceil(filteredRecords.length / PAGE_SIZE));
+    const nextPage = Math.min(Math.max(1, page || 1), totalPages);
+    this.setData({
+      keyword,
+      filteredRecords,
+      totalCount: filteredRecords.length,
+      totalPages,
+      page: nextPage,
+      records: this.pageSlice(filteredRecords, nextPage),
+      filteredActiveRecords: this.withActiveExpanded(filterHistory(this.data.activeRecords, keyword))
+    });
+  },
+
+  /** 轻点标题展开/收起一条历史记录。 */
+  toggleRecord(e) {
+    const id = e.currentTarget.dataset.id;
+    if (!id) return;
+    const expandedIds = Object.assign({}, this.data.expandedIds);
+    expandedIds[id] = !expandedIds[id];
+    this.setData({
+      expandedIds,
+      records: this.data.records.map((r) =>
+        r.id === id ? Object.assign({}, r, { expanded: !!expandedIds[id] }) : r)
+    });
+  },
+
+  toggleActive(e) {
+    const id = e.currentTarget.dataset.id;
+    if (!id) return;
+    const activeExpandedIds = Object.assign({}, this.data.activeExpandedIds);
+    activeExpandedIds[id] = activeExpandedIds[id] === false ? true : false;
+    this.setData({
+      activeExpandedIds,
+      filteredActiveRecords: this.data.filteredActiveRecords.map((r) =>
+        r.id === id ? Object.assign({}, r, { expanded: activeExpandedIds[id] !== false }) : r)
+    });
+  },
+
+  prevPage() {
+    if (this.data.page <= 1) return;
+    this.applyList(this.data.keyword, this.data.page - 1);
+    wx.pageScrollTo({ scrollTop: 0, duration: 200 });
+  },
+
+  nextPage() {
+    if (this.data.page >= this.data.totalPages) return;
+    this.applyList(this.data.keyword, this.data.page + 1);
+    wx.pageScrollTo({ scrollTop: 0, duration: 200 });
   },
 
   onShareAppMessage() {
@@ -100,16 +183,16 @@ Page({
   },
 
   onSearchInput(e) {
-    const keyword = e.detail.value;
-    this.setData({
-      keyword,
-      records: filterHistory(this.data.allRecords, keyword),
-      filteredActiveRecords: filterHistory(this.data.activeRecords, keyword)
+    // 搜索后重置到第一页并恢复默认折叠（正在停车展开、历史收起）
+    this.setData({ expandedIds: {}, activeExpandedIds: {} }, () => {
+      this.applyList(e.detail.value, 1);
     });
   },
 
   clearSearch() {
-    this.setData({ keyword: '', records: this.data.allRecords, filteredActiveRecords: this.data.activeRecords });
+    this.setData({ expandedIds: {}, activeExpandedIds: {} }, () => {
+      this.applyList('', 1);
+    });
   },
 
   /** 正在停车点击进入对应记录的一键找车（传记录 ID，多车不串）。 */
@@ -142,7 +225,7 @@ Page({
   previewPhoto(e) {
     const url = e.currentTarget.dataset.url;
     const id = e.currentTarget.dataset.id;
-    const record = this.data.records.concat(this.data.activeRecords).find((r) => r.id === id);
+    const record = this.data.filteredRecords.concat(this.data.activeRecords).find((r) => r.id === id);
     const urls = (record && record.photos) || [];
     if (!url || !urls.length) return;
     wx.previewImage({ current: url, urls });
@@ -150,7 +233,7 @@ Page({
 
   navigateTo(e) {
     const id = e.currentTarget.dataset.id;
-    const r = this.data.records.concat(this.data.activeRecords).find((x) => x.id === id);
+    const r = this.data.filteredRecords.concat(this.data.activeRecords).find((x) => x.id === id);
     if (!r || !r.hasLocation) {
       wx.showToast({ title: '这条记录没有定位信息', icon: 'none' });
       return;
@@ -167,7 +250,7 @@ Page({
 
   deleteOne(e) {
     const id = e.currentTarget.dataset.id;
-    const r = this.data.records.find((x) => x.id === id);
+    const r = this.data.filteredRecords.find((x) => x.id === id);
     if (!r) return;
     wx.showModal({
       title: '删除历史记录',

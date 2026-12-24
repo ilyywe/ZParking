@@ -3,7 +3,7 @@
 .item-main { flex: 1 1 0; min-width: 0; overflow: hidden; }
 .item-title { font-weight: 700; line-height: 1.35; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .item-sub { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.mini-btn { flex: 0 0 108rpx; width: 108rpx; min-width: 108rpx; max-width: 108rpx; min-height: 64rpx; padding: 0; font-size: 26rpx; white-space: nowrap; }
+.mini-btn { flex: 0 0 108rpx; width: 108rpx; min-width: 108rpx; max-width: 108rpx; min-height: 88rpx; padding: 0; font-size: 26rpx; white-space: nowrap; }
 .add-btn { width: 100%; margin-top: 16rpx; }
 
 .item-location { font-size: 25rpx; line-height: 1.5; word-break: break-word; margin-top: 4rpx; }

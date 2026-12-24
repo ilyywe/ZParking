@@ -15,6 +15,14 @@
         <input class="field-input" placeholder-class="input-placeholder" placeholder="如：白色" value="{{vehicleForm.color}}" data-field="color" bindinput="onVehicleInput" maxlength="10" />
       </view>
     </view>
+    <view class="field">
+      <view class="field-label">动力类型</view>
+      <view class="power-row">
+        <view class="power-option {{vehicleForm.powerType !== 'ev' ? 'power-active' : ''}}" data-type="fuel" bindtap="selectPowerType">燃油车</view>
+        <view class="power-option {{vehicleForm.powerType === 'ev' ? 'power-active' : ''}}" data-type="ev" bindtap="selectPowerType">新能源车</view>
+      </view>
+      <view class="muted power-hint">新能源车记录停车时可记充电桩、排队和充电状态。</view>
+    </view>
     <button class="btn-soft save-btn" bindtap="saveVehicle" loading="{{saving}}">{{vehicleForm.id ? '保存车辆修改' : '添加车辆'}}</button>
     <button class="btn-ghost save-btn" bindtap="goBack" disabled="{{saving}}">取消</button>
   </view>

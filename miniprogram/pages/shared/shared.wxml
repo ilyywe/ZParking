@@ -22,6 +22,10 @@
         <text class="detail-label">车辆</text>
         <text class="detail-value">{{info.vehicleText}}</text>
       </view>
+      <view class="detail-row" wx:if="{{info.chargingText}}">
+        <text class="detail-label">充电</text>
+        <text class="detail-value">{{info.chargingText}}</text>
+      </view>
       <view class="detail-row" wx:if="{{info.address}}">
         <text class="detail-label">位置</text>
         <text class="detail-value">{{info.address}}</text>

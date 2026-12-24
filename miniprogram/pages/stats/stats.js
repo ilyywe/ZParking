@@ -16,7 +16,11 @@ Page({
     estimatedCount: 0,
     unestimatedCount: 0,
     totalFeeText: '',
-    totalDurationText: ''
+    totalDurationText: '',
+    chargingCount: 0,
+    chargingDurationText: '',
+    chargingFeeText: '',
+    byVehicle: []
   },
   onShow() {
     const history = store.getHistoryRecords();
@@ -46,7 +50,18 @@ Page({
     const totalMinutes = stats.months.reduce((sum, m) => sum + (m.minutes || 0), 0);
     const totalFee = Math.round(stats.months.reduce((sum, m) => sum + (m.fee || 0), 0) * 100) / 100;
 
+    const chargingCount = stats.months.reduce((sum, m) => sum + (m.chargingCount || 0), 0);
+    const chargingMinutesTotal = stats.months.reduce((sum, m) => sum + (m.chargingMinutes || 0), 0);
+    const chargingFeeTotal = Math.round(stats.months.reduce((sum, m) => sum + (m.chargingFee || 0), 0) * 100) / 100;
     this.setData({
+      chargingCount,
+      chargingDurationText: chargingMinutesTotal < 1 ? '不足1分钟' : formatDuration(chargingMinutesTotal * 60000),
+      chargingFeeText: chargingFeeTotal > 0 ? formatMoney(chargingFeeTotal) : '',
+      byVehicle: (stats.byVehicle || []).map((v) => Object.assign({}, v, {
+        durationText: v.minutes < 1 ? '不足1分钟' : formatDuration(v.minutes * 60000),
+        chargingDurationText: v.chargingMinutes < 1 ? '不足1分钟' : formatDuration(v.chargingMinutes * 60000),
+        chargingFeeText: v.chargingFee > 0 ? formatMoney(v.chargingFee) : ''
+      })),
       hasData: stats.months.length > 0,
       totalCount: countedCount,
       estimatedCount,
@@ -60,6 +75,7 @@ Page({
           estimatedCount: c.estimated,
           unestimatedCount: c.unestimated,
           feeText: c.estimated ? formatMoney(m.fee) : '',
+          chargingText: m.chargingCount ? m.chargingCount + ' 次 · ' + (m.chargingMinutes < 1 ? '不足1分钟' : formatDuration(m.chargingMinutes * 60000)) + (m.chargingFee > 0 ? ' · 充电费 ' + formatMoney(m.chargingFee) : '') : '',
           feeNote: c.unestimated
             ? '已估 ' + c.estimated + ' 次，未估算 ' + c.unestimated + ' 次未计入'
             : '已估 ' + c.estimated + ' 次'

@@ -3,67 +3,24 @@
     <input class="field-input search-input" placeholder-class="input-placeholder" placeholder="搜索停车场/车位/备注（含正在停车）" value="{{keyword}}" bindinput="onSearchInput" confirm-type="search" />
     <view class="search-clear" wx:if="{{keyword}}" bindtap="clearSearch">清除</view>
   </view>
-  <!-- 正在停车：未结束前也显示 -->
-  <view class="card active-card" wx:for="{{filteredActiveRecords}}" wx:key="id" data-id="{{item.id}}" bindtap="goFindCar">
-    <view class="history-head">
-      <view class="history-title">{{item.title}}</view>
-      <text class="tag tag-active">正在停车 · {{item.durationText}}</text>
+  <!-- 正在停车：默认展开，轻点头部可收起 -->
+  <view class="card active-card" wx:for="{{filteredActiveRecords}}" wx:key="id">
+    <view class="fold-head" data-id="{{item.id}}" bindtap="toggleActive">
+      <view class="fold-main">
+        <view class="history-head">
+          <view class="history-title">{{item.title}}</view>
+          <text class="tag tag-active">正在停车 · {{item.durationText}}</text>
+        </view>
+        <view class="history-spot" wx:if="{{item.spotText}}">{{item.spotText}}</view>
+        <view class="history-time">{{item.createdText}} 开始</view>
+      </view>
+      <view class="fold-arrow">{{item.expanded ? '收起 ⌃' : '展开 ⌄'}}</view>
     </view>
-    <view class="history-spot" wx:if="{{item.spotText}}">{{item.spotText}}</view>
-    <view class="detail-rows">
-      <view class="detail-row">
-        <text class="detail-label">开始停车</text>
-        <text>{{item.createdText}}</text>
-      </view>
-      <view class="detail-row" wx:if="{{item.chargeText}}">
-        <text class="detail-label">停车类型</text>
-        <text class="detail-strong">{{item.chargeText}}</text>
-      </view>
-      <view class="detail-row" wx:if="{{item.feeText}}">
-        <text class="detail-label">预估停车费</text>
-        <text class="{{item.feeEstimated ? 'detail-strong' : 'detail-value'}}">{{item.feeText}}</text>
-      </view>
-      <view class="detail-row" wx:if="{{item.vehicleText}}">
-        <text class="detail-label">车辆</text>
-        <text class="detail-value">{{item.vehicleText}}</text>
-      </view>
-    </view>
-    <view class="muted active-hint">点此进入这辆车的一键找车，结束停车后移入历史。</view>
-  </view>
-
-  <view class="card empty" wx:if="{{keyword && !records.length && !filteredActiveRecords.length && (allRecords.length || activeRecords.length)}}">
-    <view class="empty-title">没有找到相关记录</view>
-    <view>正在停车和历史记录里都没有匹配的，换个关键词试试，或清除搜索查看全部。</view>
-    <button class="btn-soft empty-btn" bindtap="clearSearch">清除搜索</button>
-  </view>
-  <view class="card empty" wx:if="{{showPremiumFeatures && !premium}}">
-    <view class="empty-title">历史记录未解锁</view>
-    <view>解锁后可查看全部历史记录和停车统计。</view>
-    <button class="btn-soft empty-btn" bindtap="unlock">解锁查看</button>
-  </view>
-  <!-- 无记录 -->
-  <view class="card empty" wx:if="{{!allRecords.length && !activeRecords.length}}">
-    <view class="empty-title">暂无历史记录</view>
-    <view>结束停车后，记录会出现在这里，方便回看停过哪里、停了多久。</view>
-    <button class="btn-soft empty-btn" bindtap="goParking">去记录停车位置</button>
-  </view>
-
-  <!-- 历史列表 -->
-  <block wx:if="{{records.length}}">
-    <view class="card" wx:for="{{records}}" wx:key="id">
-      <view class="history-head">
-        <view class="history-title">{{item.title}}</view>
-        <text class="tag">{{item.durationText}}</text>
-      </view>
-      <view class="history-spot" wx:if="{{item.spotText}}">{{item.spotText}}</view>
+    <block wx:if="{{item.expanded}}">
       <view class="detail-rows">
         <view class="detail-row">
           <text class="detail-label">开始停车</text>
           <text>{{item.createdText}}</text>
-        </view>
-        <view class="detail-row" wx:if="{{item.endedText}}">
-          <text class="detail-label">结束停车</text>
-          <text>{{item.endedText}}</text>
         </view>
         <view class="detail-row" wx:if="{{item.chargeText}}">
           <text class="detail-label">停车类型</text>
@@ -73,33 +30,94 @@
           <text class="detail-label">预估停车费</text>
           <text class="{{item.feeEstimated ? 'detail-strong' : 'detail-value'}}">{{item.feeText}}</text>
         </view>
+        <view class="detail-row" wx:if="{{item.chargingText}}">
+          <text class="detail-label">充电</text>
+          <text class="detail-value">{{item.chargingText}}{{item.chargingFeeText ? ' · ' + item.chargingFeeText : ''}}</text>
+        </view>
         <view class="detail-row" wx:if="{{item.vehicleText}}">
           <text class="detail-label">车辆</text>
           <text class="detail-value">{{item.vehicleText}}</text>
         </view>
       </view>
-      <view class="photo-grid" wx:if="{{item.photoItems.length}}">
-        <view
-          wx:for="{{item.photoItems}}"
-          wx:for-item="photo"
-          wx:key="path"
-          class="photo-wrap"
-        >
-          <image
-            class="photo-item"
-            src="{{photo.path}}"
-            mode="aspectFill"
-            data-url="{{photo.path}}"
-            data-id="{{item.id}}"
-            bindtap="previewPhoto"
-          />
-          <view class="photo-badge" wx:if="{{photo.annotated}}">标注图</view>
+      <button class="btn-soft active-find-btn" data-id="{{item.id}}" bindtap="goFindCar">进入一键找车</button>
+      <view class="muted active-hint">结束停车后移入历史。</view>
+    </block>
+  </view>
+
+  <view class="card empty" wx:if="{{keyword && !filteredRecords.length && !filteredActiveRecords.length && (allRecords.length || activeRecords.length)}}">
+    <view class="empty-title">没有找到相关记录</view>
+    <view>正在停车和历史记录里都没有匹配的，换个关键词试试，或清除搜索查看全部。</view>
+    <button class="btn-soft empty-btn" bindtap="clearSearch">清除搜索</button>
+  </view>
+  <view class="card empty" wx:if="{{showPremiumFeatures && !premium}}">
+    <view class="empty-title">历史记录未解锁</view>
+    <view>解锁后可查看全部历史记录和停车统计。</view>
+    <button class="btn-soft empty-btn" bindtap="unlock">解锁查看</button>
+  </view>
+  <view class="card empty" wx:if="{{!allRecords.length && !activeRecords.length}}">
+    <view class="empty-title">暂无历史记录</view>
+    <view>结束停车后，记录会出现在这里，方便回看停过哪里、停了多久。</view>
+    <button class="btn-soft empty-btn" bindtap="goParking">去记录停车位置</button>
+  </view>
+
+  <!-- 历史列表：默认折叠，轻点头部展开/收起；每页 10 条 -->
+  <block wx:if="{{filteredRecords.length}}">
+    <view class="card" wx:for="{{records}}" wx:key="id">
+      <view class="fold-head" data-id="{{item.id}}" bindtap="toggleRecord">
+        <view class="fold-main">
+          <view class="history-head">
+            <view class="history-title">{{item.title}}</view>
+            <text class="tag">{{item.durationText}}</text>
+          </view>
+          <view class="history-spot" wx:if="{{item.spotText}}">{{item.spotText}}</view>
+          <view class="history-time">{{item.createdText}}<text wx:if="{{item.endedText}}"> 至 {{item.endedText}}</text></view>
         </view>
+        <view class="fold-arrow">{{item.expanded ? '收起 ⌃' : '展开 ⌄'}}</view>
       </view>
-      <view class="btn-row history-actions">
-        <button class="btn-ghost" wx:if="{{item.hasLocation}}" data-id="{{item.id}}" bindtap="navigateTo">查看位置</button>
-        <button class="btn-danger" data-id="{{item.id}}" bindtap="deleteOne">删除</button>
-      </view>
+      <block wx:if="{{item.expanded}}">
+        <view class="detail-rows">
+          <view class="detail-row">
+            <text class="detail-label">开始停车</text>
+            <text>{{item.createdText}}</text>
+          </view>
+          <view class="detail-row" wx:if="{{item.endedText}}">
+            <text class="detail-label">结束停车</text>
+            <text>{{item.endedText}}</text>
+          </view>
+          <view class="detail-row" wx:if="{{item.chargeText}}">
+            <text class="detail-label">停车类型</text>
+            <text class="detail-strong">{{item.chargeText}}</text>
+          </view>
+          <view class="detail-row" wx:if="{{item.feeText}}">
+            <text class="detail-label">预估停车费</text>
+            <text class="{{item.feeEstimated ? 'detail-strong' : 'detail-value'}}">{{item.feeText}}</text>
+          </view>
+          <view class="detail-row" wx:if="{{item.chargingText}}">
+          <text class="detail-label">充电</text>
+          <text class="detail-value">{{item.chargingText}}{{item.chargingFeeText ? ' · ' + item.chargingFeeText : ''}}</text>
+        </view>
+        <view class="detail-row" wx:if="{{item.vehicleText}}">
+            <text class="detail-label">车辆</text>
+            <text class="detail-value">{{item.vehicleText}}</text>
+          </view>
+        </view>
+        <view class="photo-grid" wx:if="{{item.photoItems.length}}">
+          <view wx:for="{{item.photoItems}}" wx:for-item="photo" wx:key="path" class="photo-wrap">
+            <image lazy-load class="photo-item" src="{{photo.path}}" mode="aspectFill" data-url="{{photo.path}}" data-id="{{item.id}}" bindtap="previewPhoto" />
+            <view class="photo-badge" wx:if="{{photo.annotated}}">标注图</view>
+          </view>
+        </view>
+        <view class="btn-row history-actions">
+          <button class="btn-ghost" wx:if="{{item.hasLocation}}" data-id="{{item.id}}" bindtap="navigateTo">查看位置</button>
+          <button class="btn-danger" data-id="{{item.id}}" bindtap="deleteOne">删除</button>
+        </view>
+      </block>
+    </view>
+
+    <view class="pagination" wx:if="{{totalPages > 1}}">
+      <button class="btn-ghost page-btn {{page <= 1 ? 'page-btn-disabled' : ''}}" bindtap="prevPage">上一页</button>
+      <view class="page-info">第 {{page}} / {{totalPages}} 页 · 共 {{totalCount}} 条</view>
+      <button class="btn-ghost page-btn {{page >= totalPages ? 'page-btn-disabled' : ''}}" bindtap="nextPage">下一页</button>
     </view>
     <button class="btn-danger clear-btn" bindtap="clearAll">清空全部历史记录</button>
   </block>

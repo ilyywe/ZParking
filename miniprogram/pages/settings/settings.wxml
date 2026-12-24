@@ -42,6 +42,7 @@
       <text class="strong">{{historyCount}} 条</text>
     </view>
     <view class="muted fee-desc">记录和照片只存手机本地，不上传服务器。换机前先导出备份（不含照片）。</view>
+    <view class="muted fee-desc backup-hint" wx:if="{{backupHint}}">{{backupHint}}</view>
     <view class="list-row" bindtap="goBackup">
       <text>数据备份与恢复</text><text class="list-arrow">›</text>
     </view>

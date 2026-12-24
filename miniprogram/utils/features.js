@@ -77,19 +77,52 @@ function spotDisplayText(r) { return mergedSpotNote(r); }
 /** spotText 已组合展示全部车位信息，备注行不再单独重复显示。 */
 function separateNoteText() { return ''; }
 
-/** 充电桩标记：状态 ''/charging/full，手动切换；已充时长到充满时刻为止。 */
+/** 充电桩标记：状态 ''/charging/full，手动切换；已充时长到充满/结束时刻为止，不随时间继续涨。 */
 function chargingInfo(r, now) {
   const o = r || {};
-  const status = o.chargingStatus === 'charging' || o.chargingStatus === 'full' ? o.chargingStatus : '';
-  if (!status) return { enabled: false, status: '', statusText: '', text: '', pileNote: '', startedAt: null };
+  const status = ['waiting','charging','full'].indexOf(o.chargingStatus) >= 0 ? o.chargingStatus : '';
+  if (!status) return { enabled: false, status: '', statusText: '', text: '', pileNote: '', startedAt: null, durationText: '', warningText: '' };
   const startedAt = parseTimestamp(o.chargingStartedAt);
   const fullAt = parseTimestamp(o.chargingFullAt);
-  const end = status === 'full' && fullAt !== null ? fullAt : (typeof now === 'number' ? now : Date.now());
+  const endedAt = parseTimestamp(o.chargingEndedAt) || (o.status === 'ended' ? parseTimestamp(o.endedAt) : null);
+  const nowTs = typeof now === 'number' ? now : Date.now();
+  // 充电结束点：已充满取充满时刻，已结束停车取结束时刻（两者取早），进行中取现在
+  let end = nowTs;
+  if (status === 'full' && fullAt !== null) end = Math.min(end, fullAt);
+  if (endedAt !== null) end = Math.min(end, endedAt);
+  if (startedAt !== null && end < startedAt) end = startedAt;
   const pileNote = typeof o.chargingPileNote === 'string' ? o.chargingPileNote.trim() : '';
-  const statusText = status === 'full' ? '已充满' : '充电中';
+  const isEnded = endedAt !== null;
+  const statusText = status === 'full' ? '已充满' : status === 'waiting' ? (isEnded ? '排队结束' : '排队等桩') : (isEnded ? '充电结束' : '充电中');
   const duration = startedAt !== null && end >= startedAt ? formatDuration(end - startedAt) : '';
-  const text = statusText + (duration ? ' · 已充 ' + duration : '') + (pileNote ? ' · ' + pileNote : '');
-  return { enabled: true, status, statusText, text, pileNote, startedAt, durationText: duration };
+  const speedText = o.chargingSpeed === 'fast' ? '快充' : o.chargingSpeed === 'slow' ? '慢充' : '';
+  const feeNum = nullableNumber(o.chargingFee, 100000);
+  const chargingFeeText = feeNum === null ? '' : '充电费 ¥' + feeNum.toFixed(2);
+  // 充满后仍停着：显示充满后已停时长，超过 30 分钟提示占位费风险
+  let waitText = '';
+  let warningText = '';
+  if (status === 'full' && fullAt !== null && !isEnded && nowTs > fullAt) {
+    const waitMs = nowTs - fullAt;
+    waitText = '充满后已停 ' + formatDuration(waitMs);
+    if (waitMs >= 30 * 60000) warningText = '已充满超过30分钟，可能产生占位费，请尽快挪车。';
+  }
+  const text = statusText + (speedText ? ' · ' + speedText : '') + (duration ? (status === 'waiting' ? ' · 已等 ' : ' · 已充 ') + duration : '') +
+    (waitText ? ' · ' + waitText : '') + (pileNote ? ' · ' + pileNote : '');
+  return { enabled: true, status, statusText, text, pileNote, startedAt, durationText: duration, warningText, speedText, chargingFeeText };
+}
+
+/** 单条充电时长（分钟）：统计用；无状态/无开始时间记 0，结束点同 chargingInfo 口径。 */
+function chargingMinutes(r) {
+  const o = r || {};
+  const status = ['waiting','charging','full'].indexOf(o.chargingStatus) >= 0 ? o.chargingStatus : '';
+  if (!status || status === 'waiting') return 0;
+  const startedAt = parseTimestamp(o.chargingStartedAt);
+  if (startedAt === null) return 0;
+  const fullAt = parseTimestamp(o.chargingFullAt);
+  const endedAt = parseTimestamp(o.chargingEndedAt) || (o.status === 'ended' ? parseTimestamp(o.endedAt) : null);
+  let end = endedAt !== null ? endedAt : Date.now();
+  if (status === 'full' && fullAt !== null) end = Math.min(end, fullAt);
+  return Math.max(0, Math.floor((end - startedAt) / 60000));
 }
 
 /** 只截字符串/数字，布尔/对象/数组按空处理，避免分享出 "true"/"[object Object]"。 */
@@ -116,7 +149,8 @@ function buildShareQuery(r) {
     v: clip([rec.vehicleName, rec.vehiclePlateTail ? '尾号' + rec.vehiclePlateTail : '', rec.vehicleColor]
       .filter((x) => typeof x === 'string' && x).join(' '), 40),
     c: createdAt === null ? '' : createdAt,
-    ad: clip(rec.address, 60)
+    ad: clip(rec.address, 60),
+    ch: clip(rec.chargingText || chargingInfo(rec).text, 80)
   };
   const loc = normalizeLocation(rec.latitude, rec.longitude);
   if (loc) {
@@ -143,6 +177,7 @@ function parseShareQuery(options) {
     spot: dec(o.s),
     note: dec(o.t),
     vehicleText: dec(o.v),
+    chargingText: dec(o.ch),
     address: dec(o.ad),
     createdAt: shareTimestamp(o.c),
     latitude: loc ? loc.latitude : null,
@@ -390,10 +425,14 @@ function parseBackup(text) {
       vehiclePlateTail: str(r.vehiclePlateTail, 12), vehicleColor: str(r.vehicleColor, 20),
       parkingChargeType: r.parkingChargeType === 'free' || r.parkingChargeType === 'paid'
         ? r.parkingChargeType : '',
-      chargingStatus: r.chargingStatus === 'charging' || r.chargingStatus === 'full' ? r.chargingStatus : '',
+      vehiclePowerType: r.vehiclePowerType === 'ev' ? 'ev' : 'fuel',
+      chargingStatus: ['waiting','charging','full'].indexOf(r.chargingStatus) >= 0 ? r.chargingStatus : '',
+      chargingSpeed: r.chargingSpeed === 'fast' || r.chargingSpeed === 'slow' ? r.chargingSpeed : '',
+      chargingFee: nullableNumber(r.chargingFee, 100000),
       chargingPileNote: str(r.chargingPileNote, 60),
       chargingStartedAt: backupTimestamp(r.chargingStartedAt),
       chargingFullAt: backupTimestamp(r.chargingFullAt),
+      chargingEndedAt: backupTimestamp(r.chargingEndedAt),
       feeSnapshot,
       feeNotEstimated: status === 'ended' ? feeSnapshot === null : false,
       feeLockedAt: status === 'ended' ? backupTimestamp(r.feeLockedAt) : null,
@@ -429,7 +468,7 @@ function parseBackup(text) {
     return out;
   };
   const vehicles = dedupeNamed(obj.vehicles, (v, id, name) => ({
-    id, name: name.slice(0, 40), plateTail: str(v.plateTail, 12), color: str(v.color, 20)
+    id, name: name.slice(0, 40), plateTail: str(v.plateTail, 12), color: str(v.color, 20), powerType: v.powerType === 'ev' ? 'ev' : 'fuel'
   }));
   const favorites = dedupeNamed(obj.favorites, (f, id, name) => {
     const loc = normalizeLocation(f.latitude, f.longitude);
@@ -474,5 +513,6 @@ module.exports = {
   spotDisplayText,
   separateNoteText,
   parseSpotSelection,
-  chargingInfo
+  chargingInfo,
+  chargingMinutes
 };

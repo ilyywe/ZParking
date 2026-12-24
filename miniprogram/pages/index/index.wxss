@@ -253,7 +253,7 @@
 }
 
 .small-btn {
-  min-height: 72rpx;
+  min-height: 88rpx;
   padding: 0 12rpx;
   font-size: 27rpx;
   line-height: 1.2;
@@ -322,7 +322,7 @@
 }
 
 .charge-row { display: flex; gap: 16rpx; }
-.charge-option { flex: 1 1 0; min-width: 0; text-align: center; padding: 22rpx 8rpx; border: 2rpx solid #e3e7f0; border-radius: 16rpx; background: #f6f7fb; color: #4a5468; font-size: 30rpx; box-sizing: border-box; }
+.charge-option { flex: 1 1 0; min-width: 0; min-height: 88rpx; display: flex; align-items: center; justify-content: center; text-align: center; padding: 12rpx 8rpx; box-sizing: border-box; border: 2rpx solid #e3e7f0; border-radius: 16rpx; background: #f6f7fb; color: #4a5468; font-size: 30rpx; box-sizing: border-box; }
 .charge-active { background: #eef1fe; border-color: #4f6df5; color: #4f6df5; font-weight: 700; }
 .charge-fee-row { margin-top: 20rpx; }
 
@@ -341,3 +341,11 @@
 
 .favorite-saved-btn { background: #eef1fe; border-color: #d7defc; color: #4f6df5; opacity: 1; }
 .note-label { margin-top: 20rpx; }
+
+.detail-actions { gap: 16rpx; }
+.detail-actions .action-btn { min-height: 88rpx; padding: 0 8rpx; font-size: 28rpx; white-space: nowrap; }
+.end-action { margin-top: 20rpx; }
+
+.charging-warning { margin: 16rpx 0 4rpx; background: #fff1f1; border: 2rpx solid #f3c2c2; color: #d64545; border-radius: 14rpx; padding: 16rpx 22rpx; font-size: 28rpx; font-weight: 600; line-height: 1.55; }
+
+.first-guide { margin-top: 18rpx; line-height: 1.6; }

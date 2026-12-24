@@ -12,6 +12,8 @@
       <view class="time-line">已停 {{durationText}}<text wx:if="{{chargeText}}"> · {{chargeText}}</text><text wx:if="{{feeText}}"> · 预估费用 {{feeText}}</text></view>
       <view class="free-line free-{{freeState}}" wx:if="{{freeText}}">{{freeText}}</view>
       <view class="time-line" wx:if="{{chargingText}}">充电：{{chargingText}}</view>
+      <view class="time-line" wx:if="{{chargingFeeText}}">{{chargingFeeText}}（与停车费分开）</view>
+      <view class="charging-warning" wx:if="{{chargingWarningText}}">{{chargingWarningText}}</view>
     </view>
 
     <view class="card direction-card" wx:if="{{distanceText || locationNote}}">
@@ -25,21 +27,24 @@
         <view class="near-tip" wx:if="{{nearTip}}">{{nearTip}}</view>
       </view>
       <view class="muted" wx:if="{{locationNote}}">{{locationNote}}</view>
-      <button class="btn-ghost reloc-btn" wx:if="{{hasLocation}}" bindtap="locate" loading="{{locating}}">重新定位</button>
     </view>
 
     <view class="card" wx:if="{{record.photoItems.length}}">
       <view class="card-title">现场照片</view>
       <view wx:for="{{record.photoItems}}" wx:key="path" class="big-photo-wrap">
-        <image class="big-photo" src="{{item.path}}" mode="aspectFill" data-url="{{item.path}}" bindtap="previewPhoto" />
+        <image lazy-load class="big-photo" src="{{item.path}}" mode="aspectFill" data-url="{{item.path}}" bindtap="previewPhoto" />
         <view class="photo-badge" wx:if="{{item.annotated}}">标注图</view>
       </view>
       <view class="muted">点照片可全屏查看。地下停车场请以照片里的柱子编号和标识为准。</view>
     </view>
 
-    <button class="btn-ghost big-btn" wx:if="{{canCopySpot}}" bindtap="copySpot">复制车位</button>
-    <button class="btn-ghost big-btn" wx:if="{{chargingStatus}}" bindtap="toggleRecordChargingStatus">{{chargingStatus === 'full' ? '恢复充电中' : '标为已充满'}}</button>
-    <button class="btn-primary big-btn" wx:if="{{hasLocation}}" bindtap="navigateToCar">打开地图导航到车旁</button>
-    <button class="btn-soft big-btn" bindtap="endParking">已找到车，结束停车</button>
+    <!-- 按钮层级：导航主按钮突出，次要操作并排，结束停车单独一行 -->
+    <button class="btn-primary big-btn main-action" wx:if="{{hasLocation}}" bindtap="navigateToCar">打开地图导航到车旁</button>
+    <view class="btn-row sub-actions" wx:if="{{canCopySpot || chargingStatus || hasLocation}}">
+      <button class="btn-ghost action-btn" wx:if="{{canCopySpot}}" bindtap="copySpot">复制车位</button>
+      <button class="btn-ghost action-btn" wx:if="{{chargingStatus}}" bindtap="toggleRecordChargingStatus">{{chargingStatus === 'waiting' ? '开始充电' : chargingStatus === 'full' ? '恢复充电中' : '标为已充满'}}</button>
+      <button class="btn-ghost action-btn" wx:if="{{hasLocation}}" bindtap="locate" loading="{{locating}}">重新定位</button>
+    </view>
+    <button class="btn-soft big-btn end-action" bindtap="endParking">已找到车，结束停车</button>
   </block>
 </view>

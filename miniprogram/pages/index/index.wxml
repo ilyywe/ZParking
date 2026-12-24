@@ -13,6 +13,7 @@
       </view>
     </view>
     <button class="btn-primary big-btn" wx:if="{{!formVisible && !activeRecords.length}}" bindtap="startCreate">记录停车位置</button>
+    <view class="muted first-guide" wx:if="{{!formVisible && !activeRecords.length && !vehicles.length}}">第一次用：直接记录也可以；多辆车或新能源车，建议先到设置里添加车辆，记录时选车不记混。</view>
   </view>
 
   <!-- 多记录切换 -->
@@ -57,6 +58,11 @@
         <text class="detail-label">充电</text>
         <text class="detail-strong">{{selected.chargingText}}</text>
       </view>
+      <view class="detail-row" wx:if="{{selected.chargingFeeText}}">
+        <text class="detail-label">充电费用</text>
+        <text class="detail-value">{{selected.chargingFeeText}}（与停车费分开）</text>
+      </view>
+      <view class="charging-warning" wx:if="{{selected.chargingWarningText}}">{{selected.chargingWarningText}}</view>
       <view class="detail-row" wx:if="{{selected.vehicleText}}">
         <text class="detail-label">车辆</text>
         <text class="detail-value">{{selected.vehicleText}}</text>
@@ -95,17 +101,18 @@
       </view>
     </view>
 
+    <!-- 按钮层级与找车页统一：主按钮突出，次要操作并排，结束停车单独一行 -->
     <button class="btn-primary big-btn" bindtap="goFindCar">一键找车</button>
     <view class="btn-row detail-actions">
-      <button class="btn-ghost" bindtap="copySpot">复制车位</button>
-      <button class="btn-ghost" wx:if="{{selected.chargingStatus}}" bindtap="toggleRecordChargingStatus">{{selected.chargingStatus === 'full' ? '恢复充电中' : '标为已充满'}}</button>
-      <button class="btn-soft" wx:if="{{selected.hasLocation}}" bindtap="navigateToCar">导航到车旁</button>
+      <button class="btn-soft action-btn" wx:if="{{selected.hasLocation}}" bindtap="navigateToCar">导航到车旁</button>
+      <button class="btn-ghost action-btn" bindtap="copySpot">复制车位</button>
+      <button class="btn-ghost action-btn" wx:if="{{selected.chargingStatus}}" bindtap="toggleRecordChargingStatus">{{selected.chargingStatus === 'waiting' ? '开始充电' : selected.chargingStatus === 'full' ? '恢复充电中' : '标为已充满'}}</button>
     </view>
     <view class="btn-row detail-actions">
-      <button class="btn-ghost" bindtap="startEdit">编辑信息</button>
-      <button class="btn-ghost" bindtap="openShareConfirm">分享给家人</button>
-      <button class="btn-soft" bindtap="endParking">结束停车</button>
+      <button class="btn-ghost action-btn" bindtap="startEdit">编辑信息</button>
+      <button class="btn-ghost action-btn" bindtap="openShareConfirm">分享给家人</button>
     </view>
+    <button class="btn-soft big-btn end-action" bindtap="endParking">结束停车</button>
     <view class="delete-link" bindtap="deleteRecord">删除这条记录</view>
   </view>
 
@@ -123,7 +130,7 @@
     <view class="field" wx:if="{{vehicles.length}}">
       <view class="field-label">这辆车是</view>
       <view class="chip-row">
-        <view wx:for="{{vehicles}}" wx:key="id" class="chip {{item.id === formVehicleId ? 'chip-active' : ''}}" data-id="{{item.id}}" bindtap="selectFormVehicle">{{item.name}}{{item.plateTail ? ' · ' + item.plateTail : ''}}</view>
+        <view wx:for="{{vehicles}}" wx:key="id" class="chip {{item.id === formVehicleId ? 'chip-active' : ''}}" data-id="{{item.id}}" bindtap="selectFormVehicle">{{item.name}}{{item.powerType === 'ev' ? ' · 新能源' : ''}}{{item.plateTail ? ' · ' + item.plateTail : ''}}</view>
       </view>
     </view>
 
@@ -210,20 +217,33 @@
       </block>
     </view>
 
-    <view class="field">
-      <view class="field-label">充电桩（新能源可选）</view>
+    <!-- 充电只对新能源车显示：选了新能源车，或临时借的新能源车 -->
+    <view class="field" wx:if="{{!formVehicleId}}">
       <view class="charge-row">
-        <view class="charge-option {{formCharging ? 'charge-active' : ''}}" bindtap="toggleCharging">{{formCharging ? '正在充电 ✓' : '正在充电'}}</view>
+        <view class="charge-option {{formTempEv ? 'charge-active' : ''}}" bindtap="toggleTempEv">{{formTempEv ? '临时新能源车 ✓' : '临时借的新能源车'}}</view>
+      </view>
+      <view class="muted field-hint" wx:if="{{!formTempEv}}">添加新能源车并选中后，可记录充电；临时借车点上面也可记。</view>
+    </view>
+    <view class="field" wx:if="{{formIsEv}}">
+      <view class="field-label">充电桩（新能源）</view>
+      <view class="charge-row">
+        <view class="charge-option {{formCharging ? 'charge-active' : ''}}" bindtap="toggleCharging">{{formCharging ? '充电/排队中 ✓' : '充电/排队'}}</view>
       </view>
       <block wx:if="{{formCharging}}">
-        <view class="field-label note-label">充电桩编号/位置备注</view>
-        <input class="field-input" placeholder-class="input-placeholder" placeholder="如：3号快充桩，柱子旁" value="{{formChargingPileNote}}" bindinput="onChargingPileInput" maxlength="40" />
         <view class="field-label note-label">充电状态</view>
         <view class="charge-row">
+          <view class="charge-option {{formChargingStatus === 'waiting' ? 'charge-active' : ''}}" data-status="waiting" bindtap="selectChargingStatus">排队等桩</view>
           <view class="charge-option {{formChargingStatus === 'charging' ? 'charge-active' : ''}}" data-status="charging" bindtap="selectChargingStatus">充电中</view>
           <view class="charge-option {{formChargingStatus === 'full' ? 'charge-active' : ''}}" data-status="full" bindtap="selectChargingStatus">已充满</view>
         </view>
-        <view class="field-label note-label">充电开始时间</view>
+        <view class="field-label note-label">快充 / 慢充（可选）</view>
+        <view class="charge-row">
+          <view class="charge-option {{formChargingSpeed === 'fast' ? 'charge-active' : ''}}" data-speed="fast" bindtap="selectChargingSpeed">快充</view>
+          <view class="charge-option {{formChargingSpeed === 'slow' ? 'charge-active' : ''}}" data-speed="slow" bindtap="selectChargingSpeed">慢充</view>
+        </view>
+        <view class="field-label note-label">充电桩编号/位置备注</view>
+        <input class="field-input" placeholder-class="input-placeholder" placeholder="如：3号快充桩，柱子旁" value="{{formChargingPileNote}}" bindinput="onChargingPileInput" maxlength="40" />
+        <view class="field-label note-label">{{formChargingStatus === 'waiting' ? '排队开始时间' : '充电开始时间'}}</view>
         <view class="field-row start-time-row">
           <picker class="start-picker" mode="date" value="{{formChargingDate}}" end="{{formStartMaxDate}}" bindchange="onChargingDateChange">
             <view class="field-input picker-input">{{formChargingDate}}</view>
@@ -232,6 +252,8 @@
             <view class="field-input picker-input">{{formChargingTime}}</view>
           </picker>
         </view>
+        <view class="field-label note-label">充电费用（元，可选，与停车费分开）</view>
+        <input class="field-input" placeholder-class="input-placeholder" type="digit" placeholder="如：35.50，不填不记" value="{{formChargingFee}}" bindinput="onChargingFeeInput" />
       </block>
     </view>
 
@@ -239,7 +261,7 @@
       <view class="field-label">现场照片（{{formPhotos.length}}/{{photoLimit}}）</view>
       <view class="photo-grid">
         <view wx:for="{{formPhotoItems}}" wx:key="path" class="photo-wrap">
-          <image class="photo-item" src="{{item.path}}" mode="aspectFill" data-url="{{item.path}}" data-source="form" bindtap="previewPhoto" />
+          <image lazy-load class="photo-item" src="{{item.path}}" mode="aspectFill" data-url="{{item.path}}" data-source="form" bindtap="previewPhoto" />
           <view class="photo-badge" wx:if="{{item.annotated}}">标注图</view>
           <view class="photo-remove" data-index="{{index}}" bindtap="removeFormPhoto">×</view>
         </view>

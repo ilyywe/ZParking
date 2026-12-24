@@ -115,7 +115,7 @@ Page({
     const query = buildShareQuery({
       parkingName: info.parkingName, floor: info.floor, area: info.area,
       spot: info.spot, note: info.note, createdAt: info.createdAt,
-      vehicleName: info.vehicleText || '',
+      vehicleName: info.vehicleText || '', chargingText: info.chargingText || '',
       latitude: info.latitude, longitude: info.longitude, address: info.address
     }) + (this._sharedAt ? '&st=' + this._sharedAt : '');
     return {

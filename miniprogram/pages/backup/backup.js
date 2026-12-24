@@ -76,7 +76,7 @@ Page({
       wx.shareFileMessage({
         filePath,
         fileName: 'ZParking备份.json',
-        success: () => { this._exportBusy = false; },
+        success: () => { this._exportBusy = false; try { wx.setStorageSync('zparking_last_backup_at', Date.now()); } catch (e) {} },
         fail: (err) => {
           this._exportBusy = false;
           if (String((err && err.errMsg) || '').indexOf('cancel') < 0) {

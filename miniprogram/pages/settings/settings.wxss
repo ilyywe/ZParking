@@ -185,7 +185,7 @@
   line-height: 72rpx;
 }
 .fee-card .save-btn {
-  min-height: 72rpx;
+  min-height: 88rpx;
   font-size: 28rpx;
   margin-top: 2rpx;
   border-radius: 14rpx;

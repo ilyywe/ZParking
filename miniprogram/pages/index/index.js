@@ -63,6 +63,8 @@ function decorate(r, premium, feeSettings) {
     freeText: free.enabled ? free.text : '',
     freeState: free.state,
     chargingText: chargingInfo(r).text,
+    chargingWarningText: chargingInfo(r).warningText,
+    chargingFeeText: chargingInfo(r).chargingFeeText,
     chargingStatus: chargingInfo(r).status,
     vehicleText: r.vehicleName ? r.vehicleName + (r.vehiclePlateTail ? ' · 车牌尾号 ' + r.vehiclePlateTail : '') + (r.vehicleColor ? ' · ' + r.vehicleColor : '') : '',
     hasLocation,
@@ -206,6 +208,10 @@ Page({
     formChargingPileNote: '',
     formChargingDate: '',
     formChargingTime: '',
+    formChargingSpeed: '',
+    formChargingFee: '',
+    formTempEv: false,
+    formIsEv: false,
     formFee: { freeMinutes: '', hourlyFee: '', capFee: '' },
     // 停车开始时间（可调整）：日期 + 时间两个 picker
     formStartDate: '',
@@ -273,6 +279,10 @@ Page({
     const effEditingId = patch.editingId !== undefined ? patch.editingId : this.data.editingId;
     const effForm = patch.form !== undefined ? patch.form : this.data.form;
     const favorites = store.getFavorites();
+    const vehiclesNow = store.getVehicles();
+    const effTempEv = patch.formTempEv !== undefined ? patch.formTempEv : this.data.formTempEv;
+    const effVehicle = vehiclesNow.find((v) => v.id === effVehicleId);
+    const formIsEv = !!(effVehicle && effVehicle.powerType === 'ev') || (!effVehicleId && !!effTempEv);
     const quickChips = quickChipsOf(effForm);
     this.setData(Object.assign({}, patch, {
       premium,
@@ -281,7 +291,8 @@ Page({
       selectedId,
       selected,
       photoLimit: premium ? config.PREMIUM_PHOTO_LIMIT : config.FREE_PHOTO_LIMIT,
-      vehicles: store.getVehicles(),
+      vehicles: vehiclesNow,
+      formIsEv,
       favorites,
       formFavoriteSaved: isFavoriteSaved(effForm && effForm.parkingName, favorites),
       vehicleConflictText: formVisible ? this.vehicleConflictTextFor(effVehicleId, effEditingId) : '',
@@ -386,6 +397,10 @@ Page({
       formChargingPileNote: '',
       formChargingDate: dateValueOf(now),
       formChargingTime: timeValueOf(now),
+      formChargingSpeed: '',
+      formChargingFee: '',
+      formTempEv: false,
+      formIsEv: !!(this.data.vehicles.find((v) => v.id === defaultVehicleId) || {}).powerType && (this.data.vehicles.find((v) => v.id === defaultVehicleId) || {}).powerType === 'ev',
       formFee: { freeMinutes: '', hourlyFee: '', capFee: '' },
       formStartDate: dateValueOf(now),
       formStartTime: timeValueOf(now),
@@ -434,6 +449,10 @@ Page({
       formChargingPileNote: r.chargingPileNote || '',
       formChargingDate: dateValueOf(r.chargingStartedAt || r.createdAt),
       formChargingTime: timeValueOf(r.chargingStartedAt || r.createdAt),
+      formChargingSpeed: r.chargingSpeed || '',
+      formChargingFee: r.chargingFee === null || r.chargingFee === undefined ? '' : String(r.chargingFee),
+      formTempEv: !r.vehicleId && r.vehiclePowerType === 'ev',
+      formIsEv: r.vehiclePowerType === 'ev' || !!((this.data.vehicles.find((v) => v.id === r.vehicleId) || {}).powerType === 'ev'),
       formFee: editFee,
       formStartDate: dateValueOf(r.createdAt),
       formStartTime: timeValueOf(r.createdAt),
@@ -450,8 +469,10 @@ Page({
     const id = e.currentTarget.dataset.id;
     const nextId = this.data.formVehicleId === id ? '' : id;
     this._vehicleConflictConfirmedKey = '';
+    const veh = this.data.vehicles.find((v) => v.id === nextId);
     this.setData({
       formVehicleId: nextId,
+      formIsEv: !!(veh && veh.powerType === 'ev') || (!nextId && this.data.formTempEv),
       vehicleConflictText: this.vehicleConflictTextFor(nextId, this.data.editingId)
     });
   },
@@ -695,6 +716,15 @@ Page({
       formChargingTime: on && !this.data.formChargingTime ? this.data.formStartTime : this.data.formChargingTime
     });
   },
+  toggleTempEv() {
+    const on = !this.data.formTempEv;
+    this.setData({ formTempEv: on, formIsEv: on && !this.data.formVehicleId });
+  },
+  selectChargingSpeed(e) {
+    const v = e.currentTarget.dataset.speed;
+    this.setData({ formChargingSpeed: this.data.formChargingSpeed === v ? '' : v });
+  },
+  onChargingFeeInput(e) { this.setData({ formChargingFee: e.detail.value }); },
   selectChargingStatus(e) {
     this.setData({ formChargingStatus: e.currentTarget.dataset.status });
   },
@@ -729,8 +759,10 @@ Page({
     if (!sel || !sel.chargingStatus) return;
     const latest = store.loadRecords().find((x) => x.id === sel.id);
     if (!latest || latest.status !== 'active') { this.refresh(); return; }
-    const toFull = latest.chargingStatus !== 'full';
+    const wasWaiting = latest.chargingStatus === 'waiting';
+    const toFull = latest.chargingStatus === 'charging';
     latest.chargingStatus = toFull ? 'full' : 'charging';
+    if (wasWaiting) latest.chargingStartedAt = Date.now(); // 排队结束，充电计时从现在开始
     latest.chargingFullAt = toFull ? Date.now() : null;
     try {
       store.upsertRecord(latest);
@@ -739,7 +771,7 @@ Page({
       return;
     }
     this.refresh();
-    wx.showToast({ title: toFull ? '已标为已充满' : '已恢复充电中', icon: 'success' });
+    wx.showToast({ title: wasWaiting ? '已开始充电' : toFull ? '已标为已充满' : '已恢复充电中', icon: 'success' });
   },
 
   onFormFeeInput(e) {
@@ -1068,7 +1100,17 @@ Page({
       return;
     }
     let chargingStartedAt = null;
-    if (this.data.formCharging) {
+    const chargingOn = this.data.formCharging && this.data.formIsEv;
+    let chargingFee = null;
+    if (chargingOn && String(this.data.formChargingFee || '').trim() !== '') {
+      chargingFee = Number(this.data.formChargingFee);
+      if (!isFinite(chargingFee) || chargingFee < 0 || chargingFee > 100000) {
+        wx.showToast({ title: '充电费用请填不小于0的数字', icon: 'none' });
+        return;
+      }
+      chargingFee = Math.round(chargingFee * 100) / 100;
+    }
+    if (chargingOn) {
       chargingStartedAt = parseStartDateTime(this.data.formChargingDate, this.data.formChargingTime);
       if (chargingStartedAt === null) {
         wx.showToast({ title: '充电开始时间不正确，请重新选择', icon: 'none' });
@@ -1076,6 +1118,10 @@ Page({
       }
       if (chargingStartedAt > Date.now()) {
         wx.showToast({ title: '充电开始时间不能晚于现在', icon: 'none' });
+        return;
+      }
+      if (chargingStartedAt < startTs - 60000) {
+        wx.showToast({ title: '充电开始时间不能早于停车开始时间', icon: 'none' });
         return;
       }
     }
@@ -1095,6 +1141,12 @@ Page({
     const effectiveStartTs = existing &&
       Math.floor(startTs / 60000) === Math.floor(existing.createdAt / 60000)
       ? existing.createdAt : startTs;
+
+    if (chargingOn && existing && existing.chargingStartedAt &&
+        Math.floor(chargingStartedAt / 60000) === Math.floor(existing.chargingStartedAt / 60000)) {
+      chargingStartedAt = existing.chargingStartedAt;
+    }
+    if (chargingStartedAt !== null && chargingStartedAt < effectiveStartTs) chargingStartedAt = effectiveStartTs;
 
     // 同一辆车已有进行中记录：保存前明确提醒，确认后才继续
     const conflict = this.vehicleConflictFor(this.data.formVehicleId, editingId);
@@ -1139,11 +1191,15 @@ Page({
       photos: this.data.formPhotos.slice(0, this.data.photoLimit),
       vehicleId: this.data.formVehicleId || '',
       parkingChargeType: chargeType,
-      chargingStatus: this.data.formCharging ? this.data.formChargingStatus : '',
-      chargingPileNote: this.data.formCharging ? String(this.data.formChargingPileNote || '').trim() : '',
-      chargingStartedAt: this.data.formCharging ? chargingStartedAt : null,
-      chargingFullAt: this.data.formCharging && this.data.formChargingStatus === 'full'
-        ? ((existing && existing.chargingStatus === 'full' && existing.chargingFullAt) || Date.now())
+      vehiclePowerType: this.data.formIsEv ? 'ev' : 'fuel',
+      chargingStatus: chargingOn ? this.data.formChargingStatus : '',
+      chargingSpeed: chargingOn ? this.data.formChargingSpeed : '',
+      chargingFee: chargingOn ? chargingFee : null,
+      chargingPileNote: chargingOn ? String(this.data.formChargingPileNote || '').trim() : '',
+      chargingStartedAt: chargingOn ? chargingStartedAt : null,
+      chargingEndedAt: null,
+      chargingFullAt: chargingOn && this.data.formChargingStatus === 'full'
+        ? Math.max(chargingStartedAt || 0, (existing && existing.chargingStatus === 'full' && existing.chargingFullAt) || Date.now())
         : null,
       feeSnapshot: null,
       feeRuleSnapshot: null,
@@ -1154,6 +1210,10 @@ Page({
     // 绑定停车费规则：选中/自动识别的常用停车场优先，手动填写同名也匹配；
     // 保存时锁定费率快照，之后改规则不影响这条记录。无绑定则走设置页全局规则。
     const favorites = store.getFavorites();
+    const vehiclesNow = store.getVehicles();
+    const effTempEv = patch.formTempEv !== undefined ? patch.formTempEv : this.data.formTempEv;
+    const effVehicle = vehiclesNow.find((v) => v.id === effVehicleId);
+    const formIsEv = !!(effVehicle && effVehicle.powerType === 'ev') || (!effVehicleId && !!effTempEv);
     const candidateNames = [record.parkingName, record.locationName];
     let boundFavorite = null;
     if (this.data.formFavoriteId) {
@@ -1251,7 +1311,19 @@ Page({
           return;
         }
         this.refresh({ selectedId: '', formVisible: false, editingId: '', shareConfirmVisible: false });
-        wx.showToast({ title: '已结束，记录移入历史', icon: 'success' });
+        wx.showModal({
+          title: '已结束停车',
+          content: '记录已移入历史。点错了可以撤销，恢复为正在停车。',
+          confirmText: '知道了',
+          cancelText: '撤销结束',
+          success: (m) => {
+            if (m.cancel) {
+              try { store.reopenRecord(r.id); } catch (e) { wx.showToast({ title: '撤销失败，请重试', icon: 'none' }); return; }
+              this.refresh({ selectedId: r.id });
+              wx.showToast({ title: '已恢复正在停车', icon: 'success' });
+            }
+          }
+        });
       },
       fail: () => { this._modalBusy = false; }
     });

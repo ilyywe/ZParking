@@ -2,11 +2,11 @@
 .save-btn { width: 100%; margin-top: 8rpx; }
 
 .charge-row { display: flex; gap: 16rpx; }
-.charge-option { flex: 1 1 0; min-width: 0; text-align: center; padding: 22rpx 8rpx; border: 2rpx solid #e3e7f0; border-radius: 16rpx; background: #f6f7fb; color: #4a5468; font-size: 30rpx; box-sizing: border-box; }
+.charge-option { flex: 1 1 0; min-width: 0; min-height: 88rpx; display: flex; align-items: center; justify-content: center; text-align: center; padding: 12rpx 8rpx; box-sizing: border-box; border: 2rpx solid #e3e7f0; border-radius: 16rpx; background: #f6f7fb; color: #4a5468; font-size: 30rpx; box-sizing: border-box; }
 .charge-active { background: #eef1fe; border-color: #4f6df5; color: #4f6df5; font-weight: 700; }
 
 .location-actions { margin-bottom: 16rpx; gap: 12rpx; }
-.small-btn { min-height: 72rpx; padding: 0 8rpx; font-size: 26rpx; line-height: 1.2; white-space: nowrap; }
+.small-btn { min-height: 88rpx; padding: 0 8rpx; font-size: 26rpx; line-height: 1.2; white-space: nowrap; }
 
 .quick-label { margin: 20rpx 0 12rpx; color: #4a5468; font-size: 27rpx; font-weight: 600; }
 .chip-row { display: flex; flex-wrap: wrap; gap: 14rpx; }

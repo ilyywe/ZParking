@@ -14,6 +14,10 @@
           <text class="detail-label">预估费用合计</text>
           <text class="{{totalFeeText ? 'detail-strong' : 'detail-value'}}">{{totalFeeText || '未估算'}}</text>
         </view>
+        <view class="detail-row" wx:if="{{chargingCount}}">
+          <text class="detail-label">充电</text>
+          <text>{{chargingCount}} 次 · {{chargingDurationText}}{{chargingFeeText ? ' · 充电费 ' + chargingFeeText : ''}}</text>
+        </view>
       </view>
       <view class="muted fee-note">已估 {{estimatedCount}} 次<text wx:if="{{unestimatedCount}}">，未估算 {{unestimatedCount}} 次未计入合计</text><text wx:else>，全部已估算</text>。免费按 ¥0 计入已估，未填费率或未选收费类型记为未估算。</view>
     </view>
@@ -30,6 +34,10 @@
             <text class="detail-label">预估费用</text>
             <text class="{{item.feeText ? 'detail-strong' : 'detail-value'}}">{{item.feeText || '未估算'}}</text>
           </view>
+          <view class="detail-row" wx:if="{{item.chargingText}}">
+            <text class="detail-label">充电</text>
+            <text>{{item.chargingText}}</text>
+          </view>
           <view class="detail-row">
             <text class="detail-label">费用口径</text>
             <text class="muted">{{item.feeNote}}</text>
@@ -37,6 +45,13 @@
         </view>
       </view>
       <view class="muted">不足 1 小时按 1 小时计，封顶为单次总价；以实际收费为准。</view>
+    </view>
+    <view class="card" wx:if="{{byVehicle.length}}">
+      <view class="card-title">按车辆统计</view>
+      <view class="place" wx:for="{{byVehicle}}" wx:key="name">
+        <text class="place-name">{{item.name}}</text>
+        <text class="muted">{{item.count}} 次 · {{item.durationText}}{{item.chargingCount ? ' · 充电 ' + item.chargingCount + ' 次 · ' + item.chargingDurationText : ''}}{{item.chargingFeeText ? ' · 充电费 ' + item.chargingFeeText : ''}}</text>
+      </view>
     </view>
     <view class="card" wx:if="{{topPlaces.length}}">
       <view class="card-title">最常去的停车场</view>

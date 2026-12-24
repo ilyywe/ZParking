@@ -14,7 +14,8 @@ Page({
     favoriteCount: 0,
     feeDirty: false,
     feeLocked: false,
-    feeEditing: false
+    feeEditing: false,
+    backupHint: ''
   },
   _navBusy: false,
   _modalBusy: false,
@@ -41,7 +42,16 @@ Page({
       activeCount: store.getActiveRecords().length,
       historyCount: store.getHistoryRecords().length,
       vehicleCount: store.getVehicles().length,
-      favoriteCount: store.getFavorites().length
+      favoriteCount: store.getFavorites().length,
+      backupHint: (() => {
+        const total = store.getActiveRecords().length + store.getHistoryRecords().length;
+        if (!total) return '';
+        let last = 0;
+        try { last = Number(wx.getStorageSync('zparking_last_backup_at')) || 0; } catch (e) {}
+        if (!last) return '还没有导出过备份，换机或清数据会丢记录，建议先备份一次。';
+        const days = Math.floor((Date.now() - last) / 86400000);
+        return days >= 30 ? '上次备份已超过30天，建议再导出一次。' : '';
+      })()
     });
   },
 

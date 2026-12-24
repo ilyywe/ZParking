@@ -6,6 +6,7 @@
  * 进行中记录才按已锁定快照（无快照旧记录按已保存全局）实时估算。
  */
 const { calcFee, nullableNumber, parseTimestamp } = require('./time');
+const { chargingMinutes } = require('./features');
 
 const MAX_FEE_SNAPSHOT = 1000000;
 const MAX_DURATION_MINUTES = 10 * 366 * 1440;
@@ -92,6 +93,7 @@ function recordMinutes(r) {
 function buildStats(historyRecords, feeSettings) {
   const monthMap = new Map();
   const placeMap = new Map();
+  const vehicleMap = new Map();
   (Array.isArray(historyRecords) ? historyRecords : []).forEach((r) => {
     if (!r || typeof r !== 'object') return;
     const ts = validTimestamp(r.endedAt) || validTimestamp(r.createdAt);
@@ -102,7 +104,7 @@ function buildStats(historyRecords, feeSettings) {
       monthMap.set(key, {
         key,
         label: d.getFullYear() + '年' + (d.getMonth() + 1) + '月',
-        count: 0, minutes: 0, fee: 0, hasFee: false
+        count: 0, minutes: 0, fee: 0, hasFee: false, chargingCount: 0, chargingMinutes: 0, chargingFee: 0
       });
     }
     const rawFee = recordFee(r, feeSettings);
@@ -110,12 +112,30 @@ function buildStats(historyRecords, feeSettings) {
     const month = monthMap.get(key);
     month.count += 1;
     month.minutes += Math.max(0, recordMinutes(r) || 0);
+    const isCharging = r.chargingStatus === 'charging' || r.chargingStatus === 'full';
+    if (isCharging) {
+      month.chargingCount += 1;
+      month.chargingMinutes += chargingMinutes(r);
+      const cf = nullableNumber(r.chargingFee, 100000);
+      if (cf !== null) month.chargingFee += cf;
+    }
     if (rawFee !== null) { month.fee += fee; month.hasFee = true; }
 
     const name = String(r.parkingName || r.locationName || '').trim() || '未命名停车场';
     if (!placeMap.has(name)) placeMap.set(name, { name, count: 0, fee: 0, hasFee: false });
     const place = placeMap.get(name);
     place.count += 1;
+    const vName = String(r.vehicleName || '').trim() || '未选车辆';
+    if (!vehicleMap.has(vName)) vehicleMap.set(vName, { name: vName, count: 0, minutes: 0, chargingCount: 0, chargingMinutes: 0, chargingFee: 0 });
+    const veh = vehicleMap.get(vName);
+    veh.count += 1;
+    veh.minutes += Math.max(0, recordMinutes(r) || 0);
+    if (isCharging) {
+      veh.chargingCount += 1;
+      veh.chargingMinutes += chargingMinutes(r);
+      const cf2 = nullableNumber(r.chargingFee, 100000);
+      if (cf2 !== null) veh.chargingFee += cf2;
+    }
     if (rawFee !== null) { place.fee += fee; place.hasFee = true; }
   });
   const months = Array.from(monthMap.keys()).sort().reverse().map((k) => {
@@ -130,7 +150,11 @@ function buildStats(historyRecords, feeSettings) {
     })
     .sort((a, b) => b.count - a.count || b.fee - a.fee)
     .slice(0, 5);
-  return { months, topPlaces };
+  months.forEach((m) => { m.chargingFee = Math.round(m.chargingFee * 100) / 100; });
+  const byVehicle = Array.from(vehicleMap.values())
+    .map((v) => { v.chargingFee = Math.round(v.chargingFee * 100) / 100; return v; })
+    .sort((a, b) => b.count - a.count);
+  return { months, topPlaces, byVehicle };
 }
 
 module.exports = { buildStats, recordFee, recordMinutes, monthKey };

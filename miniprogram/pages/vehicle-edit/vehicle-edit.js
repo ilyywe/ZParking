@@ -4,7 +4,7 @@ const PLATE_TAIL_MAX = 8;
 
 Page({
   data: {
-    vehicleForm: { id: '', name: '', plateTail: '', color: '' },
+    vehicleForm: { id: '', name: '', plateTail: '', color: '', powerType: 'fuel' },
     saving: false
   },
 
@@ -21,7 +21,11 @@ Page({
       return;
     }
     wx.setNavigationBarTitle({ title: '编辑车辆' });
-    this.setData({ vehicleForm: { id: v.id, name: v.name || '', plateTail: v.plateTail || '', color: v.color || '' } });
+    this.setData({ vehicleForm: { id: v.id, name: v.name || '', plateTail: v.plateTail || '', color: v.color || '', powerType: v.powerType === 'ev' ? 'ev' : 'fuel' } });
+  },
+
+  selectPowerType(e) {
+    this.setData({ 'vehicleForm.powerType': e.currentTarget.dataset.type === 'ev' ? 'ev' : 'fuel' });
   },
 
   onVehicleInput(e) {
@@ -61,7 +65,8 @@ Page({
         id: f.id || store.uid(),
         name,
         plateTail,
-        color
+        color,
+        powerType: f.powerType === 'ev' ? 'ev' : 'fuel'
       }));
     } catch (e) {
       wx.showToast({ title: '车辆保存失败，本地空间可能不足，请重试', icon: 'none' });

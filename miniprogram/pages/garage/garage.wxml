@@ -5,7 +5,7 @@
     <view class="item" wx:for="{{vehicles}}" wx:key="id">
       <view class="item-main">
         <view class="item-title">{{item.name}}</view>
-        <view class="muted item-sub" wx:if="{{item.plateTail || item.color}}">{{item.plateTail ? '车牌尾号 ' + item.plateTail : ''}}{{item.color ? ' · ' + item.color : ''}}</view>
+        <view class="muted item-sub">{{item.powerType === 'ev' ? '新能源车' : '燃油车'}}{{item.plateTail ? ' · 车牌尾号 ' + item.plateTail : ''}}{{item.color ? ' · ' + item.color : ''}}</view>
       </view>
       <button class="btn-ghost mini-btn" data-id="{{item.id}}" bindtap="editVehicle">编辑</button>
       <button class="btn-danger mini-btn" data-id="{{item.id}}" bindtap="deleteVehicle">删除</button>
