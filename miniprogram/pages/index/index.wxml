@@ -362,8 +362,8 @@
 
   <button class="btn-ghost big-btn" wx:if="{{!formVisible && activeRecords.length && (premium || showPremiumFeatures)}}" bindtap="startCreate">再记一个停车位置</button>
 
-  <!-- 快捷导航：常用地点 + 已绑定位置的常用停车场，一键打开地图导航 -->
-  <view class="card quick-nav" wx:if="{{!formVisible}}">
+  <!-- 快捷导航：常用地点 + 已绑定位置的常用停车场，一键打开地图导航；正在停车时隐藏，首页只留找车相关 -->
+  <view class="card quick-nav" wx:if="{{!formVisible && !activeRecords.length}}">
     <view class="quick-nav-head">
       <view class="card-title quick-nav-title">快捷导航</view>
       <text class="quick-nav-manage" bindtap="goGarage">管理 ›</text>
@@ -390,8 +390,8 @@
     </view>
   </view>
 
-  <!-- 停车场图鉴/省份地图预览：首页中下部展示，点进图鉴详情 -->
-  <view class="card atlas-preview {{atlasGold ? 'atlas-gold' : ''}}" wx:if="{{!formVisible}}" bindtap="goAtlas" hover-class="atlas-preview-press">
+  <!-- 停车场图鉴/省份地图预览：首页中下部展示，点进图鉴详情；正在停车时与快捷导航一起隐藏 -->
+  <view class="card atlas-preview {{atlasGold ? 'atlas-gold' : ''}}" wx:if="{{!formVisible && !activeRecords.length}}" bindtap="goAtlas" hover-class="atlas-preview-press">
     <view class="atlas-preview-head">
       <view class="card-title atlas-preview-title">停车场图鉴</view>
       <view class="atlas-gold-badge" wx:if="{{atlasGold}}"><text class="atlas-gold-star">★</text><text>金边徽章</text></view>

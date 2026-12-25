@@ -537,6 +537,10 @@ Page({
     }
     const formVisible = patch.formVisible !== undefined ? patch.formVisible : this.data.formVisible;
     const formJustClosed = !!this.data.formVisible && formVisible === false;
+    // 快捷导航与图鉴只在未停车且表单关闭时显示；图鉴从隐藏变回显示时 canvas 是重建的，必须强制重绘
+    const atlasWasHidden = !!this.data.formVisible || this.data.activeRecords.length > 0;
+    const atlasVisible = !formVisible && activeRecords.length === 0;
+    const atlasJustShown = atlasWasHidden && atlasVisible;
     const effVehicleId = patch.formVehicleId !== undefined ? patch.formVehicleId : this.data.formVehicleId;
     const effEditingId = patch.editingId !== undefined ? patch.editingId : this.data.editingId;
     const effForm = patch.form !== undefined ? patch.form : this.data.form;
@@ -590,9 +594,10 @@ Page({
       floorQuickChips: quickChips.floorQuickChips,
       areaQuickChips: quickChips.areaQuickChips
     }), () => {
-      if (this.data.formVisible) return;
-      // 表单关闭时图鉴卡片（含 canvas）是 wx:if 重建的，节点可能被复用但位图已清，强制重绘
-      const force = !!this._atlasForceRedraw || formJustClosed;
+      // 表单打开或正在停车时图鉴卡片不在页面上，不查不存在的 canvas（也不清掉待重绘标记）
+      if (!atlasVisible) return;
+      // 表单关闭/结束停车后图鉴卡片（含 canvas）是 wx:if 重建的，节点可能被复用但位图已清，强制重绘
+      const force = !!this._atlasForceRedraw || formJustClosed || atlasJustShown;
       this._atlasForceRedraw = false;
       renderChinaCanvas(this, '#provinceCanvasMini', provinceAtlas.litNames, false, { force });
     });
