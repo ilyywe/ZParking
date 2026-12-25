@@ -77,11 +77,16 @@ function recordFee(r) {
 function recordMinutes(r) {
   if (!r || typeof r !== 'object') return 0;
   const snapshot = nullableNumber(r.durationMinutesSnapshot, MAX_DURATION_MINUTES);
-  if (snapshot !== null) return Math.floor(snapshot);
   const createdAt = validTimestamp(r.createdAt);
   const endedAt = validTimestamp(r.endedAt);
-  if (createdAt === null || endedAt === null || endedAt < createdAt) return 0;
-  return Math.min(MAX_DURATION_MINUTES, Math.floor((endedAt - createdAt) / 60000));
+  if (createdAt !== null && endedAt !== null && endedAt >= createdAt) {
+    const computed = Math.min(MAX_DURATION_MINUTES, Math.floor((endedAt - createdAt) / 60000));
+    // 时长快照与起止核对：差 >1 分钟不信任快照，按起止重算
+    if (snapshot !== null && Math.abs(Math.floor(snapshot) - computed) <= 1) return Math.floor(snapshot);
+    return computed;
+  }
+  if (snapshot !== null && r.status === 'ended') return Math.floor(snapshot);
+  return 0;
 }
 
 /**
@@ -110,7 +115,7 @@ function buildStats(historyRecords) {
     const month = monthMap.get(key);
     month.count += 1;
     month.minutes += Math.max(0, recordMinutes(r) || 0);
-    const isCharging = r.chargingStatus === 'charging' || r.chargingStatus === 'full';
+    const isCharging = r.vehiclePowerType !== 'fuel' && (r.chargingStatus === 'charging' || r.chargingStatus === 'full');
     if (isCharging) {
       month.chargingCount += 1;
       month.chargingMinutes += chargingMinutes(r);
@@ -181,15 +186,22 @@ function buildAtlas(records, favorites, nowTs) {
     }
     return map.get(name);
   };
+  const favoriteNames = {};
   (Array.isArray(favorites) ? favorites : []).forEach((f) => {
     const name = placeNameOf(f);
-    if (name) ensure(name).isFavorite = true;
+    if (name) { ensure(name).isFavorite = true; favoriteNames[name] = true; }
   });
   (Array.isArray(records) ? records : []).forEach((r) => {
     if (!r || typeof r !== 'object') return;
     const createdAt = validTimestamp(r.createdAt);
     if (createdAt === null) return;
-    const place = ensure(placeNameOf(r) || '未命名停车场');
+    // 同一停车场归组：parkingName 或 locationName 任一匹配常用名，
+    // 就归到常用名下（定位名常是常用名、停车场名是手填全称，反之亦然），
+    // 不再拆成一个已点亮 + 一个待点亮两个图鉴格
+    const candidates = [String(r.parkingName || '').trim(), String(r.locationName || '').trim()].filter(Boolean);
+    const favoriteHit = candidates.find((n) => favoriteNames[n]);
+    const place = ensure(favoriteHit || placeNameOf(r) || '未命名停车场');
+    if (favoriteHit) place.isFavorite = true;
     place.lit = true;
     place.count += 1;
     if (place.firstAt === null || createdAt < place.firstAt) place.firstAt = createdAt;

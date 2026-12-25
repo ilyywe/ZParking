@@ -308,43 +308,92 @@ function drawChinaMap(ctx, width, height, litNames, options) {
   ctx.stroke();
 }
 
-/** 页面里调用：按 selector 找 canvas 并绘制（处理 DPR）。 */
-function renderChinaCanvas(page, selector, litNames, labels) {
+/**
+ * 页面里调用：按 selector 找 canvas 并绘制（处理 DPR）。
+ * options.force：页面重新显示（从图鉴页回退、表单关闭重建 canvas）时强制重绘——
+ * 原生 canvas 被其它页面覆盖或节点重建后位图可能已被丢弃，不能只靠缓存判断。
+ *
+ * 注意顺序：给 canvas.width/height 赋值会清空位图（哪怕赋的是同一个值），
+ * 所以缓存命中判断必须在改尺寸之前，且尺寸没变时绝不重新赋值。
+ * 旧版先赋值再判断命中直接 return，导致回退首页/30 秒刷新后地图被清成空白。
+ */
+function renderChinaCanvas(page, selector, litNames, labels, options) {
   if (!page || typeof wx === 'undefined' || !wx.createSelectorQuery) return;
-  const query = wx.createSelectorQuery();
-  if (query.in) query.in(page);
-  query.select(selector).fields({ node: true, size: true }).exec((res) => {
-    if (!res || !res[0] || !res[0].node || !res[0].width) return;
-    const canvas = res[0].node;
-    const ctx = canvas.getContext('2d');
-    const dpr = (wx.getSystemInfoSync && wx.getSystemInfoSync().pixelRatio) || 1;
-    canvas.width = Math.round(res[0].width * dpr);
-    canvas.height = Math.round(res[0].height * dpr);
-    const draw = (progress) => {
-      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-      ctx.clearRect(0, 0, res[0].width, res[0].height);
-      drawChinaMap(ctx, res[0].width, res[0].height, litNames, { labels: !!labels, progress });
-    };
-    // 首次绘制直接绘满（冷启动不播渐亮，避免地图慢半拍出现）；
-    // 之后点亮集合变了才播一次渐亮；同一 canvas 同状态不重绘（30 秒刷新零开销）
-    const key = selector + '|' + res[0].width + 'x' + res[0].height + '|' + (labels ? '1' : '0') + '|' + (Array.isArray(litNames) ? litNames.join(',') : '');
-    const seenKey = '_atlasAnim_' + selector.replace(/[^a-zA-Z0-9]/g, '');
-    const prevKey = page[seenKey];
-    if (prevKey === key && page[seenKey + '_node'] === canvas) return;
-    page[seenKey] = key;
-    page[seenKey + '_node'] = canvas;
-    if (!prevKey || !litNames || !litNames.length) { draw(1); return; }
-    const start = Date.now();
-    const frame = () => {
-      const t = Math.min(1, (Date.now() - start) / 650);
-      draw(1 - Math.pow(1 - t, 3));
-      if (t < 1) {
-        if (canvas.requestAnimationFrame) canvas.requestAnimationFrame(frame);
-        else setTimeout(frame, 16);
+  const force = !!(options && options.force);
+  const seenKey = '_atlasAnim_' + selector.replace(/[^a-zA-Z0-9]/g, '');
+  // 每次调用递增代次，旧的渐亮动画帧/延迟重试自动作废，避免交错绘制
+  const gen = (page[seenKey + '_gen'] || 0) + 1;
+  page[seenKey + '_gen'] = gen;
+  const attempt = (triesLeft) => {
+    const query = wx.createSelectorQuery();
+    if (query.in) query.in(page);
+    query.select(selector).fields({ node: true, size: true }).exec((res) => {
+      if (page[seenKey + '_gen'] !== gen) return;
+      if (!res || !res[0] || !res[0].node || !res[0].width || !res[0].height) {
+        // 回退瞬间布局可能还没就绪（尺寸为 0）：短暂重试几次，
+        // 不能直接放弃，否则要等下一次刷新地图才回来
+        if (triesLeft > 0) setTimeout(() => { if (page[seenKey + '_gen'] === gen) attempt(triesLeft - 1); }, 60);
+        return;
       }
-    };
-    frame();
-  });
+      const canvas = res[0].node;
+      const litKey = Array.isArray(litNames) ? litNames.join(',') : '';
+      const key = selector + '|' + res[0].width + 'x' + res[0].height + '|' + (labels ? '1' : '0') + '|' + litKey;
+      const prevKey = page[seenKey];
+      const prevNode = page[seenKey + '_node'];
+      const prevLitKey = page[seenKey + '_lit'];
+      // 同一 canvas、同状态、非强制：位图还在，不动尺寸不重绘（30 秒刷新零开销）；
+      // 但若渐亮动画正在播，本次调用递增的代次已让旧帧作废——必须接续动画
+      // （沿用原起始时刻继续到绘满），不能把地图留在半透明状态
+      if (!force && prevKey === key && prevNode === canvas) {
+        const anim = page[seenKey + '_anim'];
+        if (anim && !anim.done && anim.key === key && anim.node === canvas) {
+          anim.gen = gen;
+          anim.schedule();
+        }
+        return;
+      }
+      const ctx = canvas.getContext('2d');
+      const dpr = (wx.getSystemInfoSync && wx.getSystemInfoSync().pixelRatio) || 1;
+      const targetW = Math.round(res[0].width * dpr);
+      const targetH = Math.round(res[0].height * dpr);
+      if (canvas.width !== targetW) canvas.width = targetW;
+      if (canvas.height !== targetH) canvas.height = targetH;
+      const draw = (progress) => {
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        ctx.clearRect(0, 0, res[0].width, res[0].height);
+        drawChinaMap(ctx, res[0].width, res[0].height, litNames, { labels: !!labels, progress });
+      };
+      page[seenKey] = key;
+      page[seenKey + '_node'] = canvas;
+      page[seenKey + '_lit'] = litKey;
+      // 首次绘制、强制重绘、节点重建、尺寸变化都直接绘满（不播渐亮，避免慢半拍/空白）；
+      // 只有同一 canvas 上点亮集合真的变了才播一次渐亮
+      const litChanged = prevNode === canvas && prevLitKey !== undefined && prevLitKey !== litKey;
+      if (force || !litChanged || !litNames || !litNames.length) {
+        page[seenKey + '_anim'] = null;
+        draw(1);
+        return;
+      }
+      const anim = { key, node: canvas, start: Date.now(), gen, done: false, schedule: null, frameSeq: 0 };
+      const frame = (seq) => {
+        // 只认最新调度的帧：同状态重复调用接续时旧帧与新帧不重复绘制/倍增调度
+        if (seq !== anim.frameSeq) return;
+        if (page[seenKey + '_gen'] !== anim.gen || page[seenKey + '_anim'] !== anim) return;
+        const t = Math.min(1, (Date.now() - anim.start) / 650);
+        draw(1 - Math.pow(1 - t, 3));
+        if (t < 1) anim.schedule();
+        else anim.done = true;
+      };
+      anim.schedule = () => {
+        const seq = ++anim.frameSeq;
+        if (canvas.requestAnimationFrame) canvas.requestAnimationFrame(() => frame(seq));
+        else setTimeout(() => frame(seq), 16);
+      };
+      page[seenKey + '_anim'] = anim;
+      frame(0);
+    });
+  };
+  attempt(3);
 }
 
 module.exports = { COLORS, drawChinaMap, renderChinaCanvas, getProvinces, getSouthSea };

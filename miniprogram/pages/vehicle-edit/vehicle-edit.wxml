@@ -3,16 +3,16 @@
     <view class="card-title">{{vehicleForm.id ? '编辑车辆' : '添加车辆'}}</view>
     <view class="field">
       <view class="field-label">车辆名称</view>
-      <input class="field-input" placeholder-class="input-placeholder" placeholder="如：我的爱车 / 老婆的车" value="{{vehicleForm.name}}" data-field="name" bindinput="onVehicleInput" maxlength="20" />
+      <input class="field-input" placeholder-class="input-placeholder" placeholder="如：我的爱车 / 老婆的车" value="{{vehicleForm.name}}" data-field="name" bindinput="onVehicleInput" maxlength="{{nameMaxLength}}" disabled="{{saving}}" />
     </view>
     <view class="field-row">
       <view class="field">
         <view class="field-label">车牌尾号</view>
-        <input class="field-input" placeholder-class="input-placeholder" placeholder="如：888" value="{{vehicleForm.plateTail}}" data-field="plateTail" bindinput="onVehicleInput" maxlength="8" />
+        <input class="field-input" placeholder-class="input-placeholder" placeholder="如：888" value="{{vehicleForm.plateTail}}" data-field="plateTail" bindinput="onVehicleInput" maxlength="8" disabled="{{saving}}" />
       </view>
       <view class="field">
         <view class="field-label">颜色</view>
-        <input class="field-input" placeholder-class="input-placeholder" placeholder="如：白色" value="{{vehicleForm.color}}" data-field="color" bindinput="onVehicleInput" maxlength="10" />
+        <input class="field-input" placeholder-class="input-placeholder" placeholder="如：白色" value="{{vehicleForm.color}}" data-field="color" bindinput="onVehicleInput" maxlength="10" disabled="{{saving}}" />
       </view>
     </view>
     <view class="field">
@@ -23,7 +23,7 @@
       </view>
       <view class="muted power-hint">新能源车记录停车时可记充电桩、排队和充电状态。</view>
     </view>
-    <button class="btn-soft save-btn" bindtap="saveVehicle" loading="{{saving}}">{{vehicleForm.id ? '保存车辆修改' : '添加车辆'}}</button>
+    <button class="btn-soft save-btn" bindtap="saveVehicle" loading="{{saving}}" disabled="{{saving}}">{{vehicleForm.id ? '保存车辆修改' : '添加车辆'}}</button>
     <button class="btn-ghost save-btn" bindtap="goBack" disabled="{{saving}}">取消</button>
   </view>
 </view>

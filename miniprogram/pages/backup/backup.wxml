@@ -7,18 +7,19 @@
     <view class="data-row"><text>车辆</text><text class="strong">{{vehicleCount}} 辆</text></view>
     <view class="data-row"><text>常用停车场</text><text class="strong">{{favoriteCount}} 个</text></view>
     <view class="data-row"><text>常用地点</text><text class="strong">{{placeCount}} 个</text></view>
-    <view class="muted desc">只存手机本地。换机前导出备份，到新手机导入；备份不含照片和离场缴费码。</view>
+    <view class="data-row"><text>彩蛋徽章</text><text class="strong">{{badgeCount}} 个</text></view>
+    <view class="muted desc">只存手机本地。换机前导出备份，到新手机导入；备份不含照片和离场缴费码，只有彩蛋徽章时也能导出带走徽章。</view>
   </view>
 
   <view class="card">
     <view class="card-title">备份文件</view>
-    <button class="btn-soft save-btn" bindtap="exportBackup">导出备份</button>
-    <view class="muted desc">备份文件包含停车记录的精确位置、车位备注、车辆信息、常用地点和常用停车场收费规则（不含照片和离场缴费码）。发送或分享备份前请确认接收方，不要发给陌生人。</view>
+    <button class="btn-soft save-btn" bindtap="exportBackup" loading="{{exportBusy}}" disabled="{{exportBusy || importBusy}}">导出备份</button>
+    <view class="muted desc">备份文件包含停车记录的精确位置与地址、停车场名、楼层/区域/车位与备注、照片数量、车辆名称/车牌尾号/颜色/动力类型、充电与占位费信息、停车费规则与费用快照、常用停车场的位置/空位记忆/关门时间/收费规则、常用地点位置、彩蛋徽章和备份时间（不含照片本身和离场缴费码）。发送或分享备份前请确认接收方，不要发给陌生人。</view>
   </view>
 
   <view class="card">
     <view class="card-title">导入恢复</view>
-    <button class="btn-soft save-btn" bindtap="chooseBackupFile" loading="{{importBusy}}" disabled="{{importBusy}}">从聊天选择备份文件</button>
+    <button class="btn-soft save-btn" bindtap="chooseBackupFile" loading="{{importBusy}}" disabled="{{importBusy || exportBusy}}">从聊天选择备份文件</button>
     <view class="muted desc">在聊天里找到之前导出的「ZParking备份.json」即可导入。导入是整体覆盖当前数据，导入前会显示备份时间和数量对比供你确认。</view>
   </view>
 </view>

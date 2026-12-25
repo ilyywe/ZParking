@@ -1,4 +1,5 @@
 <view class="container eggs-page">
+  <view class="storage-warning" wx:if="{{storageWarning}}">{{storageWarning}}</view>
   <!-- 头部总览：与统计页图鉴卡一致的白卡风格 -->
   <view class="card eggs-hero {{allUnlocked ? 'eggs-hero-all' : ''}}">
     <view class="eggs-head">

@@ -3,24 +3,29 @@
   <view class="muted tip tip-warn" wx:if="{{currentAnnotated}}">你正在标注的这张本身就是标注图，保存后会再生成一张新的标注图。</view>
   <view class="muted tip tip-warn" wx:if="{{replaceHint}}">{{replaceHint}}</view>
   <view class="muted tip" wx:else>照片未满时标注图会新增一张，原图保留。</view>
+  <view class="load-failed" wx:if="{{loadFailed}}">
+    <view>照片加载失败，原图未受影响。</view>
+    <button class="btn-soft retry-btn" bindtap="retryLoad" disabled="{{saving}}">重新加载</button>
+  </view>
   <canvas
     id="annotateCanvas"
     type="2d"
     class="annotate-canvas"
-    bindtouchstart="onTouchStart"
-    bindtouchmove="onTouchMove"
-    bindtouchend="onTouchEnd"
-    bindtouchcancel="onTouchCancel"
+    disable-scroll
+    catchtouchstart="onTouchStart"
+    catchtouchmove="onTouchMove"
+    catchtouchend="onTouchEnd"
+    catchtouchcancel="onTouchCancel"
   ></canvas>
   <view class="tool-row">
-    <button class="btn-ghost tool-btn {{tool === 'pen' ? 'tool-active' : ''}}" data-tool="pen" bindtap="setTool">画笔</button>
-    <button class="btn-ghost tool-btn {{tool === 'circle' ? 'tool-active' : ''}}" data-tool="circle" bindtap="setTool">画圈</button>
-    <button class="btn-ghost tool-btn {{tool === 'arrow' ? 'tool-active' : ''}}" data-tool="arrow" bindtap="setTool">箭头</button>
+    <button class="btn-ghost tool-btn {{tool === 'pen' ? 'tool-active' : ''}}" data-tool="pen" bindtap="setTool" disabled="{{saving}}">画笔</button>
+    <button class="btn-ghost tool-btn {{tool === 'circle' ? 'tool-active' : ''}}" data-tool="circle" bindtap="setTool" disabled="{{saving}}">画圈</button>
+    <button class="btn-ghost tool-btn {{tool === 'arrow' ? 'tool-active' : ''}}" data-tool="arrow" bindtap="setTool" disabled="{{saving}}">箭头</button>
   </view>
   <view class="tool-row">
-    <button class="btn-ghost tool-btn" bindtap="undo" disabled="{{!strokeCount}}">撤销一笔</button>
-    <button class="btn-ghost tool-btn" bindtap="clearStrokes" disabled="{{!strokeCount}}">清除标注</button>
+    <button class="btn-ghost tool-btn" bindtap="undo" disabled="{{!strokeCount || saving}}">撤销一笔</button>
+    <button class="btn-ghost tool-btn" bindtap="clearStrokes" disabled="{{!strokeCount || saving}}">清除标注</button>
   </view>
-  <button class="btn-primary save-btn" bindtap="save" loading="{{saving}}">保存标注图</button>
+  <button class="btn-primary save-btn" bindtap="save" loading="{{saving}}" disabled="{{saving || loadFailed || !ready}}">保存标注图</button>
   <button class="btn-ghost cancel-btn" bindtap="cancel" disabled="{{saving}}">取消</button>
 </view>

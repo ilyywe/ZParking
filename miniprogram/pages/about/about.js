@@ -8,7 +8,8 @@ Page({
     showPremiumFeatures: config.SHOW_PREMIUM_FEATURES,
     allFree: config.FIRST_RELEASE_ALL_FREE,
     premium: false,
-    photoLimit: config.FREE_PHOTO_LIMIT
+    photoLimit: config.FREE_PHOTO_LIMIT,
+    storageWarning: ''
   },
 
   onShow() {
@@ -16,7 +17,8 @@ Page({
     const premium = config.SHOW_PREMIUM_FEATURES && store.isPremium();
     this.setData({
       premium,
-      photoLimit: premium ? config.PREMIUM_PHOTO_LIMIT : config.FREE_PHOTO_LIMIT
+      photoLimit: premium ? config.PREMIUM_PHOTO_LIMIT : config.FREE_PHOTO_LIMIT,
+      storageWarning: store.getDataHealth().warning
     });
   },
 

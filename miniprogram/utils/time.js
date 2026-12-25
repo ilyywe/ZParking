@@ -68,19 +68,24 @@ function nullableNumber(v, max) {
 /**
  * 停车费估算：只按用户实际填写的规则计算，不回填默认值。
  * 免费时长未填按无免费时长计；每小时未填不估算，fee 返回 null；
- * 封顶价未填或填 0 表示不封顶。超出免费时长后按小时向上取整计费。
+ * 封顶价未填或填 0 表示不封顶。秒级口径：恰好到免费到期时刻不计费，
+ * 超出哪怕 1 秒即进入计费（超出分钟向上取整），再按小时向上取整，
+ * 与 freeTimeStatus 的到期/超出判定完全一致。
  * 开始时间无效时不估算（fee=null）。返回 { minutes, billableHours, fee }
  */
 function calcFee(startTs, endTs, settings) {
   const s = settings && typeof settings === 'object' ? settings : {};
-  const freeMinutes = nullableNumber(s.freeMinutes, MAX_FEE_FIELD) || 0;
+  const freeRaw = nullableNumber(s.freeMinutes, MAX_FEE_FIELD);
+  const freeMinutes = freeRaw === null ? 0 : Math.floor(freeRaw);
   const hourlyFee = nullableNumber(s.hourlyFee, MAX_FEE_FIELD);
   const capFee = nullableNumber(s.capFee, MAX_FEE_FIELD) || 0;
   const start = parseTimestamp(startTs);
   const end = parseTimestamp(endTs) || Date.now();
   if (start === null) return { minutes: 0, billableHours: 0, fee: null };
-  const minutes = Math.max(0, Math.floor((end - start) / 60000));
-  const billableMinutes = Math.max(0, minutes - freeMinutes);
+  const elapsedMs = Math.max(0, end - start);
+  const minutes = Math.floor(elapsedMs / 60000);
+  const overMs = elapsedMs - freeMinutes * 60000;
+  const billableMinutes = overMs > 0 ? Math.ceil(overMs / 60000) : 0;
   const billableHours = billableMinutes > 0 ? Math.ceil(billableMinutes / 60) : 0;
   if (hourlyFee === null) return { minutes, billableHours, fee: null };
   let fee = billableHours * hourlyFee;
@@ -104,10 +109,17 @@ function freeTimeStatus(startTs, nowTs, freeMinutes) {
   if (!free || start === null) return { enabled: false, state: 'none', remainMinutes: 0, overMinutes: 0, text: '' };
   const now = parseTimestamp(nowTs) || Date.now();
   const elapsedMs = Math.max(0, now - start);
-  const remain = Math.ceil((free * 60000 - elapsedMs) / 60000);
-  if (remain > 5) return { enabled: true, state: 'free', remainMinutes: remain, overMinutes: 0, text: '免费时长还剩 ' + remain + ' 分钟' };
-  if (remain > 0) return { enabled: true, state: 'ending', remainMinutes: remain, overMinutes: 0, text: '免费时长只剩 ' + remain + ' 分钟，快到期了' };
-  const over = Math.max(1, Math.ceil((elapsedMs - free * 60000) / 60000));
+  const freeMs = free * 60000;
+  if (elapsedMs < freeMs) {
+    const remain = Math.ceil((freeMs - elapsedMs) / 60000);
+    if (remain > 5) return { enabled: true, state: 'free', remainMinutes: remain, overMinutes: 0, text: '免费时长还剩 ' + remain + ' 分钟' };
+    return { enabled: true, state: 'ending', remainMinutes: remain, overMinutes: 0, text: '免费时长只剩 ' + remain + ' 分钟，快到期了' };
+  }
+  // 恰好到期：还没超出，不显示「超出 1 分钟」，与 calcFee 此刻不计费一致
+  if (elapsedMs === freeMs) {
+    return { enabled: true, state: 'over', remainMinutes: 0, overMinutes: 0, text: '免费时长已到期' };
+  }
+  const over = Math.ceil((elapsedMs - freeMs) / 60000);
   return { enabled: true, state: 'over', remainMinutes: 0, overMinutes: over, text: '已超出免费时长 ' + over + ' 分钟' };
 }
 

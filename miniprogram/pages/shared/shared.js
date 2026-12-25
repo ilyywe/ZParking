@@ -29,6 +29,11 @@ Page({
   _timer: null,
   _sharedAt: null,
 
+  onShareTimeline() {
+    // 菜单转发朋友圈只发通用入口，不带记录/坐标等页面参数
+    return { title: 'ZParking：停好车记一下，找车不迷路', query: '' };
+  },
+
   onLoad(options) {
     const info = parseShareQuery(options);
     this._sharedAt = parseSharedAt(options && options.st);
@@ -85,18 +90,21 @@ Page({
   },
 
   navigateToCar() {
+    if (this._openLocBusy) return;
     const info = this.data.info;
     if (!info || !info.hasLocation) {
       wx.showToast({ title: '这条分享没有定位，请按车位信息找车', icon: 'none' });
       return;
     }
+    this._openLocBusy = true;
     wx.openLocation({
       latitude: info.latitude,
       longitude: info.longitude,
       name: info.parkingName || '停车位置',
       address: info.address || info.spotText || '',
       scale: 18,
-      fail: () => wx.showToast({ title: '打开地图失败', icon: 'none' })
+      fail: () => wx.showToast({ title: '打开地图失败', icon: 'none' }),
+      complete: () => { setTimeout(() => { this._openLocBusy = false; }, 500); }
     });
   },
 
@@ -113,8 +121,16 @@ Page({
   },
   noop() {},
 
-  onShareAppMessage() {
+  onShareAppMessage(options) {
     const info = this.data.info || {};
+    // 右上角菜单转发未经确认：只发通用入口，绝不带坐标/车位；无效分享也不转发坏链接。
+    // 带位置的转发只能走页面内「转发给家人」确认面板的按钮。
+    if (!options || options.from !== 'button' || this.data.isEmptyShare || !this.data.info) {
+      return {
+        title: 'ZParking：停好车记一下，找车不迷路',
+        path: '/pages/index/index'
+      };
+    }
     // 转发保留原分享生成时间，不把旧分享刷成新分享；没有原时间的也不伪造
     const query = buildShareQuery({
       parkingName: info.parkingName, floor: info.floor, area: info.area,

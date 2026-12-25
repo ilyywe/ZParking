@@ -11,7 +11,13 @@ function feeRuleText(favorite) {
   if (r.freeMinutes !== null) parts.push('免费' + r.freeMinutes + '分钟');
   if (r.hourlyFee !== null) parts.push(r.hourlyFee + '元/小时');
   if (r.capFee !== null) parts.push(r.capFee > 0 ? '封顶' + r.capFee + '元' : '不封顶');
-  return parts.length ? '收费停车场 · 停车费：' + parts.join(' · ') : '收费停车场';
+  // 部分费率：没填每小时就不估算，明说而不是只列已填项让用户以为会算
+  if (r.hourlyFee === null) {
+    return parts.length
+      ? '收费停车场 · 停车费：' + parts.join(' · ') + '（未填每小时，不估算停车费）'
+      : '收费停车场（未填每小时，不估算停车费）';
+  }
+  return '收费停车场 · 停车费：' + parts.join(' · ');
 }
 
 /** 已绑定位置展示；无定位明说不会自动识别，避免用户以为收藏了就会自动带出。 */
@@ -36,8 +42,13 @@ Page({
 
   _modalBusy: false,
   _navBusy: false,
+  _openLocBusy: false,
 
-  onShow() { this.refresh(); },
+  onShow() {
+    this._navBusy = false; // 从编辑页/地图返回后解除防重
+    this._openLocBusy = false;
+    this.refresh();
+  },
 
   refresh() {
     const favorites = store.getFavorites().map((f) => Object.assign({}, f, {
@@ -53,8 +64,10 @@ Page({
     const places = store.getPlaces().map((p) => Object.assign({}, p, {
       // 名称已是「家/公司/学校」时不再重复显示同名徽标
       kindText: (PLACE_KIND_TEXT[p.kind] || '常用地点') === String(p.name || '').trim() ? '' : (PLACE_KIND_TEXT[p.kind] || '常用地点'),
-      locationText: String(p.address || '').trim() ||
-        ('坐标 ' + geo.formatCoordinate(p.latitude) + ', ' + geo.formatCoordinate(p.longitude))
+      locationText: geo.isValidLocation(p.latitude, p.longitude)
+        ? (String(p.address || '').trim() ||
+          ('坐标 ' + geo.formatCoordinate(p.latitude) + ', ' + geo.formatCoordinate(p.longitude)))
+        : '位置无效，请编辑重新选点'
     }));
     this.setData({
       vehicles: store.getVehicles(),
@@ -74,6 +87,10 @@ Page({
   },
 
   addVehicle() {
+    if (store.getVehicles().length >= 500) {
+      wx.showToast({ title: '车辆已达上限500辆，请先删除一些', icon: 'none', duration: 2500 });
+      return;
+    }
     this.goEditPage('/pages/vehicle-edit/vehicle-edit');
   },
 
@@ -88,6 +105,10 @@ Page({
   },
 
   addPlace() {
+    if (store.getPlaces().length >= 200) {
+      wx.showToast({ title: '常用地点已达上限200个，请先删除一些', icon: 'none', duration: 2500 });
+      return;
+    }
     this.goEditPage('/pages/place-edit/place-edit');
   },
 
@@ -102,6 +123,7 @@ Page({
   },
 
   navigatePlace(e) {
+    if (this._openLocBusy) return;
     const id = e.currentTarget.dataset.id;
     const place = store.getPlaces().find((x) => x.id === id);
     if (!place || !geo.isValidLocation(place.latitude, place.longitude)) {
@@ -109,13 +131,15 @@ Page({
       this.refresh();
       return;
     }
+    this._openLocBusy = true;
     wx.openLocation({
       latitude: Number(place.latitude),
       longitude: Number(place.longitude),
       name: place.name || '常用地点',
       address: place.address || '',
       scale: 16,
-      fail: () => wx.showToast({ title: '打开地图失败，请重试', icon: 'none' })
+      fail: () => wx.showToast({ title: '打开地图失败，请重试', icon: 'none' }),
+      complete: () => { setTimeout(() => { this._openLocBusy = false; }, 600); }
     });
   },
 
@@ -155,6 +179,10 @@ Page({
   },
 
   addFavorite() {
+    if (store.getFavorites().length >= 1000) {
+      wx.showToast({ title: '常用停车场已达上限1000个，请先删除一些', icon: 'none', duration: 2500 });
+      return;
+    }
     this.goEditPage('/pages/favorite-edit/favorite-edit');
   },
 

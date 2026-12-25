@@ -81,3 +81,5 @@
 .theme-rain .fest-medallion { background: linear-gradient(140deg, #a5b4fc, #6366f1); box-shadow: 0 6rpx 16rpx rgba(99,102,241,0.3); }
 .theme-confetti .fest-medallion, .theme-balloon .fest-medallion, .theme-star .fest-medallion { background: linear-gradient(140deg, #f59e0b, #ec4899); box-shadow: 0 6rpx 16rpx rgba(236,72,153,0.28); }
 .theme-pumpkin .fest-medallion { background: linear-gradient(140deg, #fb923c, #7c3aed); box-shadow: 0 6rpx 16rpx rgba(124,58,237,0.3); }
+
+.storage-warning { background:#fff3e0; border:2rpx solid #f0c48c; color:#8a5a00; border-radius:14rpx; padding:18rpx 22rpx; font-size:26rpx; line-height:1.5; margin-bottom:20rpx; word-break:break-word; }

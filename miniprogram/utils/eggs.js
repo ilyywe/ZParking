@@ -14,43 +14,93 @@
  */
 const { buildProvinceAtlas, detectProvince } = require('./chinaMap');
 const { buildAtlas } = require('./stats');
+const { pruneSeen } = require('./features');
 
 const EGGS_KEY = 'parking_eggs_v1';
-let memoryState = null; // 无 wx / 存储不可用时的内存兜底（本次运行内去重）
+const DATA_EPOCH_KEY = 'zparking_data_epoch_v1'; // 与 store 同 key：清除/导入后内存状态失效
+let memoryState = null; // 存储写失败/不可用时的内存兜底（本次运行内去重，只庆祝一次）
+let memoryEpoch = null;
+let memoryDirty = false; // 内存里有未成功落盘的 seen，读到空 key 不能当已清除
+
+function currentEpoch() {
+  try {
+    if (typeof wx !== 'undefined' && wx && typeof wx.getStorageSync === 'function') {
+      const n = Number(wx.getStorageSync(DATA_EPOCH_KEY));
+      return isFinite(n) && n > 0 ? Math.floor(n) : 0;
+    }
+  } catch (e) { /* 读不到按 0 */ }
+  return 0;
+}
+
+function validSeen(seen) {
+  if (!seen || typeof seen !== 'object' || Array.isArray(seen)) return null;
+  const out = {};
+  Object.keys(seen).forEach((k) => {
+    const ts = Number(seen[k]);
+    if (k && k.length <= 100 && isFinite(ts) && ts > 0) out[k] = ts;
+  });
+  return out;
+}
+
+/** 内存与落盘合并：写失败的 seen 不丢，同一键保留较早时间（首次庆祝日期）。 */
+function mergeSeen(a, b) {
+  const out = Object.assign({}, a || {});
+  Object.keys(b || {}).forEach((k) => {
+    if (!out[k] || b[k] < out[k]) out[k] = b[k];
+  });
+  return pruneSeen(out);
+}
+
+function memorySeen() {
+  // epoch 变了（清除全部数据/导入）后内存作废，不靠内存复活已清状态
+  if (memoryState && memoryEpoch !== null && memoryEpoch !== currentEpoch()) {
+    memoryState = null; memoryDirty = false; memoryEpoch = null;
+  }
+  return memoryState && memoryState.seen ? memoryState.seen : {};
+}
 
 function loadState() {
+  const mem = memorySeen();
   try {
     if (typeof wx !== 'undefined' && wx && typeof wx.getStorageSync === 'function') {
       const v = wx.getStorageSync(EGGS_KEY);
-      if (v && typeof v === 'object' && !Array.isArray(v) && v.seen && typeof v.seen === 'object') return v;
-      if (v === '' || v === null || v === undefined) { memoryState = null; return { seen: {} }; } // key 被清除后不靠内存复活
-      return { seen: {}, blocked: true }; // 数据异常不覆盖原 key、本次不重复庆祝
+      const stored = v && typeof v === 'object' && !Array.isArray(v) ? validSeen(v.seen) : null;
+      if (stored) return { seen: mergeSeen(stored, mem) };
+      if (v === '' || v === null || v === undefined) {
+        if (memoryDirty && Object.keys(mem).length) return { seen: mergeSeen({}, mem) }; // 写失败未落盘，不是被清除
+        memoryState = null; memoryDirty = false;
+        return { seen: {} }; // key 被清除后不靠内存复活
+      }
+      return { seen: mergeSeen({}, mem), blocked: true }; // 数据异常不覆盖原 key、本次不重复庆祝
     }
-  } catch (e) { /* 静默降级 */ }
-  return memoryState || { seen: {} };
+  } catch (e) { /* 静默降级到内存 */ }
+  return { seen: mergeSeen({}, mem) };
 }
 
 function saveState(state) {
-  if (state.blocked) { memoryState = state; return; }
-  memoryState = state;
+  const clean = { seen: pruneSeen(state.seen || {}) };
+  memoryState = clean;
+  memoryEpoch = currentEpoch();
+  if (state.blocked) { memoryDirty = true; return false; }
   try {
     if (typeof wx !== 'undefined' && wx && typeof wx.setStorageSync === 'function') {
-      wx.setStorageSync(EGGS_KEY, state);
+      wx.setStorageSync(EGGS_KEY, clean);
+      memoryDirty = false;
+      return true;
     }
-  } catch (e) { /* 彩蛋状态写不进去不影响停车记录 */ }
+  } catch (e) { /* 写失败保留内存合并，下次读/写不丢、不重复庆祝 */ }
+  memoryDirty = true;
+  return false;
 }
 
-/** 第一次见到返回 true 并记下；之后返回 false。 */
+/** 第一次见到返回 true 并记下；之后（包括落盘失败靠内存）只返回 false。 */
 function markSeen(key) {
-  if (!key) return false;
+  if (!key || typeof key !== 'string' || key.length > 100) return false;
   const state = loadState();
   if (state.seen[key]) return false;
-  if (state.blocked) {
-    const mem = memoryState && memoryState.seen ? memoryState : { seen: {}, blocked: true };
-    if (mem.seen[key]) return false;
-    mem.seen[key] = Date.now(); memoryState = mem; return true;
-  }
   state.seen[key] = Date.now();
+  state.seen = pruneSeen(state.seen);
+  if (!state.seen[key]) state.seen[key] = Date.now(); // 刚解锁的键不能被修剪掉
   saveState(state);
   return true;
 }
@@ -649,12 +699,15 @@ function buildEggAtlas(records, favorites, nowTs) {
       detail: '凌晨停车收到过问候', ratio: lateRec || hasSeen('latenight') ? 1 : 0 },
     honk: { unlocked: hasSeen('honk'), at: seenTimeOf('honk'), detail: '小车滴滴响过啦', ratio: hasSeen('honk') ? 1 : 0 },
     arrowzoom: { unlocked: hasSeen('arrowzoom') || hasSeen('shake'), at: seenTimeOf('arrowzoom') || seenTimeOf('shake'), detail: '点方向标放大过方向', ratio: (hasSeen('arrowzoom') || hasSeen('shake')) ? 1 : 0 },
-    crossyear: { unlocked: !!crossRec, at: crossAt,
-      detail: crossRec ? crossYearText(crossRec, now) : '', ratio: crossRec ? 1 : 0 },
+    crossyear: { unlocked: !!crossRec || !!seenTimeOf('crossyear') || !!seenTimeOf('egg:crossyear'),
+      at: seenTimeOf('egg:crossyear') || seenTimeOf('crossyear') || crossAt,
+      detail: crossRec ? crossYearText(crossRec, now) : '跨年停车已达成',
+      ratio: crossRec || seenTimeOf('egg:crossyear') || seenTimeOf('crossyear') ? 1 : 0 },
     speedfind: { unlocked: hasSeen('speedfind'), at: seenTimeOf('speedfind'),
       detail: '1 分钟内找到车并结束停车', ratio: hasSeen('speedfind') ? 1 : 0 },
     fullcharge: (() => {
-      const rec = sorted.find((r) => r.chargingStatus === 'full' || Number(r.chargingFullAt) > 0);
+      const rec = sorted.find((r) => r.vehiclePowerType !== 'fuel' &&
+        (r.chargingStatus === 'full' || Number(r.chargingFullAt) > 0));
       const at = seenTimeOf('fullcharge') || (rec ? (Number(rec.chargingFullAt) > 0 ? Number(rec.chargingFullAt) : recordStart(rec)) : null);
       return { unlocked: !!rec || !!at, at, detail: '新能源已充满，满电出发', ratio: rec || at ? 1 : 0 };
     })(),
@@ -665,14 +718,14 @@ function buildEggAtlas(records, favorites, nowTs) {
         if (run > best) best = run;
         if (run >= 3 && !at) at = recordStart(r);
       });
-      return { unlocked: best >= 3, at: seenTimeOf('egg:freestreak') || at,
-        detail: '连续 3 次免费停车', ratio: Math.min(1, best / 3) };
+      return { unlocked: best >= 3 || !!seenTimeOf('egg:freestreak'), at: seenTimeOf('egg:freestreak') || at,
+        detail: '连续 3 次免费停车', ratio: seenTimeOf('egg:freestreak') ? 1 : Math.min(1, best / 3) };
     })(),
     photo6: (() => {
       const rec = sorted.find((r) => Array.isArray(r.photos) && r.photos.length >= 6);
       const maxPhotos = recs.reduce((m, r) => Math.max(m, Array.isArray(r.photos) ? r.photos.length : 0), 0);
-      return { unlocked: !!rec, at: seenTimeOf('egg:photo6') || (rec ? recordStart(rec) : null),
-        detail: '一条记录拍满 6 张照片', ratio: Math.min(1, maxPhotos / 6) };
+      return { unlocked: !!rec || !!seenTimeOf('egg:photo6'), at: seenTimeOf('egg:photo6') || (rec ? recordStart(rec) : null),
+        detail: '一条记录拍满 6 张照片', ratio: seenTimeOf('egg:photo6') ? 1 : Math.min(1, maxPhotos / 6) };
     })(),
     hours100: (() => {
       let totalMin = 0; let at = null;
@@ -683,14 +736,16 @@ function buildEggAtlas(records, favorites, nowTs) {
         totalMin += mins;
       });
       const hours = Math.floor(totalMin / 60);
-      return { unlocked: totalMin >= 6000, at: seenTimeOf('egg:hours100') || at,
-        detail: '累计停车 ' + hours + ' 小时', ratio: Math.min(1, totalMin / 6000) };
+      return { unlocked: totalMin >= 6000 || !!seenTimeOf('egg:hours100'), at: seenTimeOf('egg:hours100') || at,
+        detail: '累计停车 ' + hours + ' 小时', ratio: seenTimeOf('egg:hours100') ? 1 : Math.min(1, totalMin / 6000) };
     })(),
     nightowl: (() => {
       const times = nightFindTimes();
       const count = times.length || (hasSeen('night') ? 1 : 0);
-      return { unlocked: count >= 5, at: times.length >= 5 ? times[4] : null,
-        detail: '深夜找车 ' + count + ' 次', ratio: Math.min(1, count / 5) };
+      return { unlocked: count >= 5 || !!seenTimeOf('egg:nightowl'),
+        at: seenTimeOf('egg:nightowl') || (times.length >= 5 ? times[4] : null),
+        detail: '深夜找车 ' + count + ' 次',
+        ratio: seenTimeOf('egg:nightowl') ? 1 : Math.min(1, count / 5) };
     })(),
     twocars: (() => {
       const byDay = {};
@@ -707,10 +762,22 @@ function buildEggAtlas(records, favorites, nowTs) {
           if (n >= 2 && !at) at = recordStart(r);
         }
       });
-      return { unlocked: !!at, at: seenTimeOf('egg:twocars') || at,
-        detail: '同一天两辆车都停过', ratio: Math.min(1, maxCars / 2) };
+      return { unlocked: !!at || !!seenTimeOf('egg:twocars'), at: seenTimeOf('egg:twocars') || at,
+        detail: '同一天两辆车都停过', ratio: seenTimeOf('egg:twocars') ? 1 : Math.min(1, maxCars / 2) };
     })()
   };
+
+  // seen 即解锁：庆祝过就保留徽章，记录被删/推导条件消失也不回退未解锁
+  EGG_CATALOG.forEach((def) => {
+    const st = state[def.key];
+    const seenAt = seenTimeOf('egg:' + def.key);
+    if (st && seenAt && !st.unlocked) {
+      st.unlocked = true;
+      st.at = st.at || seenAt;
+      st.ratio = 1;
+      if (!st.detail) st.detail = '已解锁';
+    }
+  });
 
   const items = EGG_CATALOG.map((def, i) => {
     const st = state[def.key];
@@ -740,21 +807,16 @@ function buildEggAtlas(records, favorites, nowTs) {
 }
 
 
-/** 备份同步：导出当前彩蛋状态（只含 seen 时间表）。 */
+/** 备份同步：导出当前彩蛋状态（内存合并后修剪，只含 seen 时间表）。 */
 function exportState() {
   const state = loadState();
-  return { seen: Object.assign({}, state.seen || {}) };
+  return { seen: pruneSeen(state.seen || {}) };
 }
-/** 备份导入：用备份的彩蛋状态覆盖（调用方已做白名单校验）；null 表示旧备份无此项，保留当前。 */
+/** 备份导入：用备份的彩蛋状态覆盖（调用方已做白名单校验）；null 表示旧备份无此项，保留当前。落盘失败返回 false 但内存保留导入值，调用方回滚时再 importState 旧值即可。 */
 function importState(state) {
-  if (!state || typeof state !== 'object' || !state.seen || typeof state.seen !== 'object') return false;
-  memoryState = { seen: Object.assign({}, state.seen) };
-  try {
-    if (typeof wx !== 'undefined' && wx && typeof wx.setStorageSync === 'function') {
-      wx.setStorageSync(EGGS_KEY, memoryState);
-    }
-  } catch (err) { return false; }
-  return true;
+  const seen = state && typeof state === 'object' ? validSeen(state.seen) : null;
+  if (!seen) return false;
+  return saveState({ seen });
 }
 
 module.exports = {

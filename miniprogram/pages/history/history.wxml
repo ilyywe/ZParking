@@ -2,7 +2,7 @@
   <view class="storage-warning" wx:if="{{storageWarning}}">{{storageWarning}}</view>
   <view class="search-row" wx:if="{{allRecords.length || activeRecords.length}}">
     <input class="field-input search-input" placeholder-class="input-placeholder" placeholder="搜索停车场/车位/备注（含正在停车）" value="{{keyword}}" bindinput="onSearchInput" confirm-type="search" />
-    <view class="search-clear" wx:if="{{keyword}}" bindtap="clearSearch">清除</view>
+    <view class="search-clear" wx:if="{{hasKeyword}}" bindtap="clearSearch">清除</view>
   </view>
   <!-- 正在停车：与历史记录一样默认折叠，轻点头部展开/收起 -->
   <view class="card active-card" wx:for="{{filteredActiveRecords}}" wx:key="id">
@@ -46,23 +46,26 @@
     </block>
   </view>
 
-  <view class="card empty" wx:if="{{keyword && !filteredRecords.length && !filteredActiveRecords.length && (allRecords.length || activeRecords.length)}}">
+  <!-- 空状态互斥：搜索无结果 / 未解锁 / 暂无历史，同一时间只出一张 -->
+  <view class="card empty" wx:if="{{hasKeyword && !filteredRecords.length && !filteredActiveRecords.length && (allRecords.length || activeRecords.length)}}">
     <view class="empty-title">没有找到相关记录</view>
     <view>正在停车和历史记录里都没有匹配的，换个关键词试试，或清除搜索查看全部。</view>
     <button class="btn-soft empty-btn" bindtap="clearSearch">清除搜索</button>
   </view>
-  <view class="card empty" wx:if="{{showPremiumFeatures && !premium}}">
+  <view class="card empty" wx:elif="{{!premium}}">
     <view class="empty-title">历史记录未解锁</view>
-    <view>解锁后可查看全部历史记录和停车统计。</view>
-    <button class="btn-soft empty-btn" bindtap="unlock">解锁查看</button>
+    <view wx:if="{{showPremiumFeatures}}">解锁后可查看全部历史记录和停车统计。</view>
+    <view wx:else>历史记录功能暂未开放。</view>
+    <button class="btn-soft empty-btn" wx:if="{{showPremiumFeatures}}" bindtap="unlock">解锁查看</button>
   </view>
-  <view class="card empty" wx:if="{{!allRecords.length && !activeRecords.length}}">
+  <view class="card empty" wx:elif="{{!allRecords.length && !activeRecords.length}}">
     <view class="empty-title">暂无历史记录</view>
     <view>结束停车后，记录会出现在这里，方便回看停过哪里、停了多久。</view>
     <button class="btn-soft empty-btn" bindtap="goParking">去记录停车位置</button>
   </view>
 
   <!-- 历史列表：默认折叠，轻点头部展开/收起；每页 10 条 -->
+  <view id="historyListAnchor"></view>
   <block wx:if="{{filteredRecords.length}}">
     <view class="card" wx:for="{{records}}" wx:key="id">
       <view class="fold-head" data-id="{{item.id}}" bindtap="toggleRecord">

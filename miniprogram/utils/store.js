@@ -6,7 +6,9 @@
  * - 读取区分「无数据」（key 不存在，getStorageSync 返回 ''/null/undefined）
  *   与「读取失败/数据损坏」（抛错，或类型不对、整表无法解析）；
  * - 读取失败后该 key 被封锁：任何普通写入都抛错并提示，绝不拿空列表
- *   覆盖旧数据。恢复只能走显式操作：clearAllData() 清除，或写入时传
+ *   覆盖旧数据。部分条目无法解析（dropped>0）同样封锁普通覆盖写入、
+ *   孤儿文件清理与备份导出（导出会缺条目），只允许显式导入覆盖或清除；
+ *   恢复只能走显式操作：clearAllData() 清除，或写入时传
  *   {force:true}（如用户确认导入备份覆盖时）；
  * - 写入捕获异常并归一化为带 code/userMessage 的错误，超限单独分类，
  *   同时 toast 提示用户（页面 catch 后自己的 toast 会覆盖它）；
@@ -339,9 +341,13 @@ function findFavoriteByName(favorites, names) {
 
 // ---- 记录/车辆/常用停车场归一化 ----
 // 页面装饰字段不落盘；其余未知字段保留，避免新功能字段被底层吞掉。
-const TRANSIENT_FIELDS = ['title', 'spotText', 'noteText', 'createdText', 'durationText',
-  'feeText', 'freeText', 'freeState', 'chargeText', 'chargeType', 'vehicleText', 'chargingText', 'chargingStatusText',
-  'hasLocation', 'markers', 'feeRuleText', 'photoCount', 'easySpotText', 'closingText', 'closingWarningText', 'locationText', 'hasBoundLocation', 'payQrText', 'kindText', 'navText', 'idleFeeText', 'storageWarning'];
+const TRANSIENT_FIELDS = ['title', 'spotText', 'noteText', 'createdText', 'endedText', 'durationText',
+  'feeText', 'feeEstimated', 'freeText', 'freeState', 'chargeText', 'chargeType', 'vehicleText',
+  'chargingText', 'chargingStatusText', 'chargingWarningText', 'chargingFeeText', 'chargingDurationText',
+  'luckySpot', 'heartText', 'crossYearText', 'accuracyText', 'photoItems', 'distanceText', 'directionText',
+  'locationAccuracyText', 'locationUpdatedText', 'nearTip', 'hasLocation', 'markers', 'feeRuleText',
+  'photoCount', 'easySpotText', 'closingText', 'closingWarningText', 'locationText', 'hasBoundLocation',
+  'payQrText', 'kindText', 'navText', 'idleFeeText', 'storageWarning'];
 
 function closingTimeField(v) {
   const m = /^([01]\d|2[0-3]):([0-5]\d)$/.exec(String(v || '').trim());
@@ -379,7 +385,7 @@ function sanitizeRecord(r) {
   out.address = strField(r.address, 300);
   out.floor = strField(r.floor, 40);
   out.area = strField(r.area, 40);
-  out.spot = strField(r.spot, 40);
+  out.spot = typeof r.spot === 'number' && isFinite(r.spot) ? String(r.spot).slice(0, 40) : strField(r.spot, 40);
   out.note = strField(r.note, 1000);
   out.vehicleId = strField(r.vehicleId, 100);
   out.vehicleName = strField(r.vehicleName, 80);
@@ -391,28 +397,50 @@ function sanitizeRecord(r) {
   // 进行中记录不带费用/时长快照，结束时统一落；避免旧快照冒充实时估算
   out.feeSnapshot = out.status === 'ended' ? moneyField(r.feeSnapshot) : null;
   const duration = nullableNumber(r.durationMinutesSnapshot, MAX_DURATION_MINUTES);
-  out.durationMinutesSnapshot = out.status === 'ended' && duration !== null
-    ? Math.floor(duration) : null;
+  // 时长快照与起止时间核对：差 >1 分钟视为篡改/不一致，按起止重算
+  const computedDuration = out.status === 'ended'
+    ? Math.min(MAX_DURATION_MINUTES, Math.max(0, Math.floor((out.endedAt - createdAt) / 60000))) : null;
+  out.durationMinutesSnapshot = out.status === 'ended'
+    ? (duration !== null && Math.abs(Math.floor(duration) - computedDuration) <= 1
+      ? Math.floor(duration) : computedDuration)
+    : null;
   out.accuracy = nullableNumber(r.accuracy, 100000);
   out.parkingChargeType = r.parkingChargeType === 'free' || r.parkingChargeType === 'paid'
     ? r.parkingChargeType : '';
   out.closingTime = closingTimeField(r.closingTime);
   sanitizeIdleFee(r, out);
   out.feeRuleSnapshot = normalizeFeeRuleSnapshot(r.feeRuleSnapshot);
-  out.vehiclePowerType = r.vehiclePowerType === 'ev' ? 'ev' : 'fuel';
-  out.chargingStatus = ['waiting','charging','full'].indexOf(r.chargingStatus) >= 0 ? r.chargingStatus : '';
+  // 动力类型：明确燃油清全部充电字段；旧数据无动力字段但有充电状态时推断新能源不误删
+  const rawChargingStatus = ['waiting','charging','full'].indexOf(r.chargingStatus) >= 0 ? r.chargingStatus : '';
+  out.vehiclePowerType = r.vehiclePowerType === 'ev' ? 'ev'
+    : r.vehiclePowerType === 'fuel' ? 'fuel'
+    : rawChargingStatus ? 'ev' : 'fuel';
+  const isEv = out.vehiclePowerType === 'ev';
+  out.chargingStatus = isEv ? rawChargingStatus : '';
   out.chargingSpeed = out.chargingStatus && (r.chargingSpeed === 'fast' || r.chargingSpeed === 'slow') ? r.chargingSpeed : '';
   out.chargingFee = out.chargingStatus ? moneyField(r.chargingFee) : null;
   out.chargingPileNote = out.chargingStatus ? strField(r.chargingPileNote, 120).trim() : '';
   out.chargingStartedAt = out.chargingStatus ? strictTimestamp(r.chargingStartedAt) : null;
   out.chargingFullAt = out.chargingStatus === 'full' ? strictTimestamp(r.chargingFullAt) : null;
-  // 充电开始不能早于停车开始；充满时刻不能早于充电开始（旧/篡改数据钳制）
-  if (out.chargingStartedAt !== null && out.chargingStartedAt < createdAt) out.chargingStartedAt = createdAt;
-  if (out.chargingFullAt !== null && out.chargingStartedAt !== null && out.chargingFullAt < out.chargingStartedAt) out.chargingFullAt = out.chargingStartedAt;
   out.chargingEndedAt = out.chargingStatus && out.status === 'ended'
     ? (strictTimestamp(r.chargingEndedAt) || out.endedAt) : null;
+  if (!isEv) {
+    // 燃油车不带充电占位费规则，避免切回新能源/统计时冒出旧估算
+    out.idleFeeRate = null; out.idleFeeUnit = 'minute'; out.idleFeeFreeMinutes = null;
+  }
+  // 充电时刻钳制：不早于停车开始、不晚于停车结束与当前时刻（取早者），
+  // 充满不早于充电开始，充电结束不早于充电开始（旧/篡改/时钟回拨数据）
+  const chargeCap = Math.min(Date.now(), out.status === 'ended' ? out.endedAt : Infinity);
+  const clampCharge = (ts) => ts === null ? null : Math.min(Math.max(ts, Math.min(createdAt, chargeCap)), chargeCap);
+  out.chargingStartedAt = clampCharge(out.chargingStartedAt);
+  out.chargingFullAt = clampCharge(out.chargingFullAt);
+  if (out.chargingFullAt !== null && out.chargingStartedAt !== null && out.chargingFullAt < out.chargingStartedAt) out.chargingFullAt = out.chargingStartedAt;
+  out.chargingEndedAt = clampCharge(out.chargingEndedAt);
+  if (out.chargingEndedAt !== null && out.chargingStartedAt !== null && out.chargingEndedAt < out.chargingStartedAt) out.chargingEndedAt = out.chargingStartedAt;
+  if (out.chargingEndedAt !== null && out.chargingFullAt !== null && out.chargingEndedAt < out.chargingFullAt) out.chargingEndedAt = out.chargingFullAt;
   // 结束未估算标记：已结束且无费用快照 = 当时未估算，历史/统计永不追溯补算。
   // 旧数据无此标记也按此归一化，避免之后被追溯补算。
+  if (out.parkingChargeType === 'free' && out.status === 'ended') out.feeSnapshot = 0;
   out.feeNotEstimated = out.status === 'ended' ? out.feeSnapshot === null : false;
   out.feeLockedAt = out.status === 'ended' ? strictTimestamp(r.feeLockedAt) : null;
   return out;
@@ -494,24 +522,45 @@ function sanitizeList(rawList, sanitizer) {
 // ---- 列表读写（records / vehicles / favorites 共用口径） ----
 function loadListResult(key, sanitizer) {
   const raw = readRaw(key);
-  if (!raw.ok) return { ok: false, exists: false, list: [], dropped: 0, error: raw.error };
-  if (!raw.exists) return { ok: true, exists: false, list: [], dropped: 0, error: null };
+  if (!raw.ok) return { ok: false, exists: false, list: [], dropped: 0, blocked: true, partial: false, error: raw.error };
+  if (!raw.exists) return { ok: true, exists: false, list: [], dropped: 0, blocked: false, partial: false, error: null };
   if (!Array.isArray(raw.value)) {
     const bad = corruptResult(key, '应为数组');
-    return { ok: false, exists: true, list: [], dropped: 0, error: bad.error };
+    return { ok: false, exists: true, list: [], dropped: 0, blocked: true, partial: false, error: bad.error };
   }
   const { list, dropped } = sanitizeList(raw.value, sanitizer);
   if (raw.value.length > 0 && list.length === 0) {
     // 整表一条都解析不了：按损坏处理并封锁，避免下一次保存把旧数据清掉
     const bad = corruptResult(key, '全部条目无法解析');
-    return { ok: false, exists: true, list: [], dropped, error: bad.error };
+    return { ok: false, exists: true, list: [], dropped, blocked: true, partial: false, error: bad.error };
+  }
+  if (dropped > 0) {
+    // 部分损坏：可读条目照常展示，但封锁普通覆盖写入——否则一次普通保存
+    // 就把无法解析的条目永久抹掉；孤儿清理/导出同样必须拦截（见 health）。
+    // 只允许显式导入覆盖（force）或清除全部数据恢复。
+    const err = makeError(ERR_CORRUPT,
+      '本地数据部分损坏（' + key + '）：' + dropped + ' 条无法解析',
+      '本地数据部分损坏，未覆盖原数据', key);
+    markBlocked(key, err);
+    return { ok: true, exists: true, list, dropped, blocked: true, partial: true, error: err };
   }
   clearBlocked(key);
-  return { ok: true, exists: true, list, dropped, error: null };
+  return { ok: true, exists: true, list, dropped, blocked: false, partial: false, error: null };
 }
 
 function saveList(key, list, sanitizer, options) {
   if (!Array.isArray(list)) throw validationError('保存失败：数据格式不正确');
+  if (!options || !options.force) {
+    // 先查现有数据是否部分损坏（dropped>0）：普通写入禁止覆盖，
+    // 只有显式导入（force）/清除能恢复；不能靠 ensureWritable 的数组校验放行
+    const existing = loadListResult(key, sanitizer);
+    if (!existing.ok || existing.dropped > 0) {
+      const err = existing.error || makeError(ERR_CORRUPT,
+        '本地数据部分损坏（' + key + '）', '本地数据部分损坏，未覆盖原数据', key);
+      if (!options || !options.silent) notifyStorageError(err);
+      throw err;
+    }
+  }
   ensureWritable(key, Array.isArray, options);
   const clean = sanitizeList(list, sanitizer).list;
   writeRaw(key, clean, options);
@@ -520,11 +569,22 @@ function saveList(key, list, sanitizer, options) {
 
 function loadRecordsResult() {
   const r = loadListResult(RECORDS_KEY, sanitizeRecord);
-  return { ok: r.ok, exists: r.exists, records: r.list, dropped: r.dropped, error: r.error };
+  return { ok: r.ok, exists: r.exists, records: r.list, dropped: r.dropped, blocked: !!r.blocked, partial: !!r.partial, error: r.error };
 }
 
 /** 读取失败返回 [] 供页面展示，但该 key 已封锁，后续写入会抛错不覆盖。 */
 function loadRecords() { return loadRecordsResult().records; }
+
+/** 普通写操作前拦截：读取失败或部分损坏（dropped>0）都抛错不覆盖（force 除外）。 */
+function assertListWritable(loaded, options) {
+  if (options && options.force) return;
+  if (!loaded.ok || loaded.dropped > 0) {
+    const err = loaded.error || makeError(ERR_CORRUPT,
+      '本地数据部分损坏', '本地数据部分损坏，未覆盖原数据');
+    if (!options || !options.silent) notifyStorageError(err);
+    throw err;
+  }
+}
 
 function saveRecords(list, options) {
   return saveList(RECORDS_KEY, list, sanitizeRecord, options);
@@ -629,7 +689,7 @@ function upsertRecord(record, options) {
   const clean = sanitizeRecord(record);
   if (!clean) throw validationError('保存失败：记录数据不完整');
   const loaded = loadRecordsResult();
-  if (!loaded.ok) { notifyStorageError(loaded.error); throw loaded.error; }
+  assertListWritable(loaded, options);
   const list = loaded.records;
   const idx = list.findIndex((r) => r.id === clean.id);
   const existing = idx >= 0 ? list[idx] : null;
@@ -650,7 +710,7 @@ function upsertRecord(record, options) {
 /** 只改备注：不触碰费率快照/费用快照/状态，进行中与历史记录都可用。 */
 function updateRecordNote(id, note, options) {
   const loaded = loadRecordsResult();
-  if (!loaded.ok) { notifyStorageError(loaded.error); throw loaded.error; }
+  assertListWritable(loaded, options);
   const idx = loaded.records.findIndex((r) => r.id === id);
   if (idx < 0) return null;
   loaded.records[idx].note = strField(note, 1000);
@@ -666,7 +726,7 @@ function updateRecordNote(id, note, options) {
  */
 function endRecord(id, endedAt, options) {
   const loaded = loadRecordsResult();
-  if (!loaded.ok) { notifyStorageError(loaded.error); throw loaded.error; }
+  assertListWritable(loaded, options);
   const list = loaded.records;
   const idx = list.findIndex((r) => r.id === id);
   if (idx < 0) return null;
@@ -681,7 +741,7 @@ function endRecord(id, endedAt, options) {
 /** 撤销结束停车（误操作恢复）：清结束快照与充电结束时刻，回到进行中。 */
 function reopenRecord(id, options) {
   const loaded = loadRecordsResult();
-  if (!loaded.ok) { notifyStorageError(loaded.error); throw loaded.error; }
+  assertListWritable(loaded, options);
   const list = loaded.records;
   const idx = list.findIndex((r) => r.id === id);
   if (idx < 0) return null;
@@ -701,7 +761,7 @@ function reopenRecord(id, options) {
 
 function deleteRecord(id, options) {
   const loaded = loadRecordsResult();
-  if (!loaded.ok) { notifyStorageError(loaded.error); throw loaded.error; }
+  assertListWritable(loaded, options);
   const next = loaded.records.filter((r) => r.id !== id);
   if (next.length === loaded.records.length) return false;
   saveRecords(next, options);
@@ -800,11 +860,11 @@ function saveFeeSettings(settings, options) {
 // ---- 车辆 / 常用停车场 ----
 function loadVehiclesResult() {
   const r = loadListResult(VEHICLES_KEY, sanitizeVehicle);
-  return { ok: r.ok, exists: r.exists, vehicles: r.list, dropped: r.dropped, error: r.error };
+  return { ok: r.ok, exists: r.exists, vehicles: r.list, dropped: r.dropped, blocked: !!r.blocked, partial: !!r.partial, error: r.error };
 }
 function loadFavoritesResult() {
   const r = loadListResult(FAVORITES_KEY, sanitizeFavorite);
-  return { ok: r.ok, exists: r.exists, favorites: r.list, dropped: r.dropped, error: r.error };
+  return { ok: r.ok, exists: r.exists, favorites: r.list, dropped: r.dropped, blocked: !!r.blocked, partial: !!r.partial, error: r.error };
 }
 
 function getVehicles() { return loadVehiclesResult().vehicles; }
@@ -822,7 +882,7 @@ function upsertVehicle(vehicle, options) {
   if (!clean) throw validationError('保存失败：车辆数据不完整');
   if (!clean.name) throw validationError('请填写车辆名称');
   const loaded = loadVehiclesResult();
-  if (!loaded.ok) { notifyStorageError(loaded.error); throw loaded.error; }
+  assertListWritable(loaded, options);
   const dup = loaded.vehicles.find((v) => v.id !== clean.id &&
     v.name.trim().toLowerCase() === clean.name.trim().toLowerCase());
   if (dup) throw validationError('已有同名车辆，请改名区分');
@@ -836,7 +896,7 @@ function upsertVehicle(vehicle, options) {
   if (previous && (previous.name !== clean.name || previous.plateTail !== clean.plateTail ||
       previous.color !== clean.color || previous.powerType !== clean.powerType)) {
     const recLoaded = loadRecordsResult();
-    if (!recLoaded.ok) { notifyStorageError(recLoaded.error); throw recLoaded.error; }
+    assertListWritable(recLoaded, options);
     if (recLoaded.records.some((r) => r.status === 'active' && r.vehicleId === clean.id)) {
       nextRecords = recLoaded.records.map((r) => (r.status === 'active' && r.vehicleId === clean.id)
         ? Object.assign({}, r, {
@@ -857,7 +917,7 @@ function upsertVehicle(vehicle, options) {
 
 function deleteVehicle(id, options) {
   const loaded = loadVehiclesResult();
-  if (!loaded.ok) { notifyStorageError(loaded.error); throw loaded.error; }
+  assertListWritable(loaded, options);
   const next = loaded.vehicles.filter((v) => v.id !== id);
   if (next.length === loaded.vehicles.length) return false;
   saveVehicles(next, options);
@@ -869,7 +929,7 @@ function upsertFavorite(place, options) {
   if (!clean) throw validationError('保存失败：常用停车场数据不完整');
   if (!clean.name) throw validationError('请填写停车场名称');
   const loaded = loadFavoritesResult();
-  if (!loaded.ok) { notifyStorageError(loaded.error); throw loaded.error; }
+  assertListWritable(loaded, options);
   const dup = loaded.favorites.find((f) =>
     f.id !== clean.id && f.name.trim().toLowerCase() === clean.name.trim().toLowerCase());
   if (dup) throw validationError('已有同名常用停车场，请改名区分');
@@ -882,7 +942,7 @@ function upsertFavorite(place, options) {
 
 function deleteFavorite(id, options) {
   const loaded = loadFavoritesResult();
-  if (!loaded.ok) { notifyStorageError(loaded.error); throw loaded.error; }
+  assertListWritable(loaded, options);
   const next = loaded.favorites.filter((v) => v.id !== id);
   if (next.length === loaded.favorites.length) return false;
   saveFavorites(next, options);
@@ -892,7 +952,7 @@ function deleteFavorite(id, options) {
 // ---- 常用地点（家/公司等，首页一键导航） ----
 function loadPlacesResult() {
   const r = loadListResult(PLACES_KEY, sanitizePlace);
-  return { ok: r.ok, exists: r.exists, places: r.list, dropped: r.dropped, error: r.error };
+  return { ok: r.ok, exists: r.exists, places: r.list, dropped: r.dropped, blocked: !!r.blocked, partial: !!r.partial, error: r.error };
 }
 function getPlaces() { return loadPlacesResult().places; }
 function savePlaces(list, options) {
@@ -904,7 +964,7 @@ function upsertPlace(place, options) {
   if (!clean.name) throw validationError('请填写地点名称');
   if (clean.latitude === null || clean.longitude === null) throw validationError('请先在地图上选点');
   const loaded = loadPlacesResult();
-  if (!loaded.ok) { notifyStorageError(loaded.error); throw loaded.error; }
+  assertListWritable(loaded, options);
   const dup = loaded.places.find((f) =>
     f.id !== clean.id && f.name.trim().toLowerCase() === clean.name.trim().toLowerCase());
   if (dup) throw validationError('已有同名常用地点，请改名区分');
@@ -916,7 +976,7 @@ function upsertPlace(place, options) {
 }
 function deletePlace(id, options) {
   const loaded = loadPlacesResult();
-  if (!loaded.ok) { notifyStorageError(loaded.error); throw loaded.error; }
+  assertListWritable(loaded, options);
   const next = loaded.places.filter((v) => v.id !== id);
   if (next.length === loaded.places.length) return false;
   savePlaces(next, options);
@@ -952,12 +1012,22 @@ function setLastBackupAt(ts) {
 function getDataHealth() {
   const results = [loadRecordsResult(), loadVehiclesResult(), loadFavoritesResult(),
     loadPlacesResult()];
-  const blocked = results.some((r) => !r.ok);
   const dropped = results.reduce((s, r) => s + (r.dropped || 0), 0);
+  const partial = dropped > 0;
+  // blocked 含部分损坏：普通写入、孤儿清理、备份导出都以此拦截，
+  // 导出残缺数据会覆盖好备份；恢复只走导入备份覆盖或清除全部数据
+  const blocked = results.some((r) => !r.ok) || partial;
   let warning = '';
-  if (blocked) warning = '本地数据读取异常：为保护原数据，已暂停覆盖写入，页面可能显示不完整。可到「数据备份与恢复」导入备份恢复，或清除全部数据后重新开始。';
-  else if (dropped > 0) warning = '有 ' + dropped + ' 条本地数据无法读取，已跳过显示；原数据未被覆盖，建议先导出备份再处理。';
-  return { ok: !blocked, blocked, dropped, warning };
+  if (partial && results.every((r) => r.ok)) {
+    warning = '有 ' + dropped + ' 条本地数据无法读取，已跳过显示；为保护原数据，已暂停覆盖写入、图片清理与备份导出（现在导出会缺条目）。可到「数据备份与恢复」导入备份恢复，或清除全部数据后重新开始。';
+  } else if (blocked) {
+    warning = '本地数据读取异常：为保护原数据，已暂停覆盖写入、图片清理与备份导出，页面可能显示不完整。可到「数据备份与恢复」导入备份恢复，或清除全部数据后重新开始。';
+  }
+  return {
+    ok: !blocked, blocked, dropped, partial,
+    writeBlocked: blocked, exportBlocked: blocked, cleanupBlocked: blocked,
+    warning
+  };
 }
 
 /**
@@ -966,27 +1036,33 @@ function getDataHealth() {
  * 任一 key 移除失败时尝试完其余 key 后抛错提示。
  */
 function clearAllData(options) {
-  const records = loadRecords();
-  const keys = [RECORDS_KEY, UNLOCK_UNTIL_KEY, FEE_SETTINGS_KEY, VEHICLES_KEY, FAVORITES_KEY, PLACES_KEY, EGGS_KEY, LAST_BACKUP_KEY];
-  let firstError = null;
-  keys.forEach((key) => {
-    try {
-      wx.removeStorageSync(key);
-      clearBlocked(key);
-    } catch (e) {
-      if (!firstError) {
-        firstError = makeError(ERR_WRITE_FAILED,
-          '清除本地数据失败（' + key + '）：' + ((e && (e.errMsg || e.message)) || e),
-          '清除失败，请重试', key, e);
+  // 先 bump epoch：即使清除中途失败/被杀，其他 tab 的旧表单也已失效；
+  // finally 再 bump 一次：部分 key 已删的中间状态同样不能被旧表单写回
+  bumpDataEpoch();
+  try {
+    const records = loadRecords();
+    const keys = [RECORDS_KEY, UNLOCK_UNTIL_KEY, FEE_SETTINGS_KEY, VEHICLES_KEY, FAVORITES_KEY, PLACES_KEY, EGGS_KEY, LAST_BACKUP_KEY];
+    let firstError = null;
+    keys.forEach((key) => {
+      try {
+        wx.removeStorageSync(key);
+        clearBlocked(key);
+      } catch (e) {
+        if (!firstError) {
+          firstError = makeError(ERR_WRITE_FAILED,
+            '清除本地数据失败（' + key + '）：' + ((e && (e.errMsg || e.message)) || e),
+            '清除失败，请重试', key, e);
+        }
       }
+    });
+    if (firstError) {
+      if (!options || !options.silent) notifyStorageError(firstError);
+      throw firstError;
     }
-  });
-  if (firstError) {
-    if (!options || !options.silent) notifyStorageError(firstError);
-    throw firstError;
+    return records;
+  } finally {
+    bumpDataEpoch();
   }
-  bumpDataEpoch(); // 通知其他 tab 页失效旧表单/脏设置
-  return records;
 }
 
 module.exports = {
@@ -1053,5 +1129,6 @@ module.exports = {
   STORAGE_KEYS,
   MAX_FEE_SNAPSHOT,
   MAX_DURATION_MINUTES,
-  DEFAULT_FEE_SETTINGS
+  DEFAULT_FEE_SETTINGS,
+  TRANSIENT_FIELDS
 };

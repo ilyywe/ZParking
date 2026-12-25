@@ -22,11 +22,17 @@ function locationTextOf(form) {
 
 Page({
   _navTimer: null,
+  _autoName: '', // 类型自动填入的名称，切类型时跟随改名；手填后不再跟随
+  _originalName: '',
+  _unloaded: false,
+  _savingLock: false,
+  locked() { return this._savingLock || this.data.saving; },
   scheduleBack(delay) {
     if (this._navTimer) clearTimeout(this._navTimer);
     this._navTimer = setTimeout(() => { this._navTimer = null; wx.navigateBack(); }, delay);
   },
   onUnload() {
+    this._unloaded = true;
     if (this._navTimer) { clearTimeout(this._navTimer); this._navTimer = null; }
   },
   data: {
@@ -34,7 +40,8 @@ Page({
     kinds: KINDS,
     locationText: locationTextOf(emptyForm()),
     choosing: false,
-    saving: false
+    saving: false,
+    nameMaxLength: 20
   },
 
   onLoad(options) {
@@ -53,24 +60,43 @@ Page({
       longitude: geo.isValidLocation(v.latitude, v.longitude) ? Number(v.longitude) : null,
       address: String(v.address || '')
     };
-    this.setData({ form, locationText: locationTextOf(form) });
+    this._originalName = String(form.name || '').trim();
+    const kindLabel = (KINDS.find((k) => k.kind === form.kind) || {}).label;
+    this._autoName = kindLabel && this._originalName === kindLabel ? kindLabel : '';
+    this.setData({
+      form,
+      locationText: locationTextOf(form),
+      nameMaxLength: Math.min(80, Math.max(20, this._originalName.length))
+    });
   },
 
-  onNameInput(e) { this.setData({ 'form.name': e.detail.value }); },
+  onNameInput(e) {
+    if (this.locked()) return;
+    if (String(e.detail.value || '').trim() !== this._autoName) this._autoName = '';
+    this.setData({ 'form.name': e.detail.value });
+  },
 
   selectKind(e) {
+    if (this.locked()) return;
     const kind = e.currentTarget.dataset.kind;
     const patch = { 'form.kind': kind };
-    // 名称还没填时用类型名补上（家/公司/学校），已填的不覆盖
+    // 名称未填或仍是上次类型自动填的名时，跟随新类型改名；手填的名称不覆盖
     const label = (KINDS.find((k) => k.kind === kind) || {}).label;
-    if (label && kind !== 'other' && !String(this.data.form.name || '').trim()) {
-      patch['form.name'] = label;
+    const currentName = String(this.data.form.name || '').trim();
+    if (!currentName || currentName === this._autoName) {
+      if (label && kind !== 'other') {
+        patch['form.name'] = label;
+        this._autoName = label;
+      } else if (currentName === this._autoName) {
+        patch['form.name'] = '';
+        this._autoName = '';
+      }
     }
     this.setData(patch);
   },
 
   chooseOnMap() {
-    if (this.data.choosing) return;
+    if (this.locked() || this.data.choosing) return;
     this.setData({ choosing: true });
     ensurePrivacyAuthorize()
       .then(() => {
@@ -82,6 +108,7 @@ Page({
         }
         wx.chooseLocation(Object.assign(options, {
           success: (res) => {
+            if (this._unloaded) return;
             this.setData({ choosing: false });
             if (!geo.isValidLocation(res.latitude, res.longitude)) {
               wx.showToast({ title: '选点结果不正确，请重试', icon: 'none' });
@@ -96,10 +123,12 @@ Page({
                 ? this.data.form.name
                 : (Array.from(String(res.name || '')).slice(0, 20).join('') || this.data.form.name)
             });
+            if (next.name !== this.data.form.name) this._autoName = '';
             this.setData({ form: next, locationText: locationTextOf(next) });
             wx.showToast({ title: '已选好位置，记得保存', icon: 'none' });
           },
           fail: (err) => {
+            if (this._unloaded) return;
             this.setData({ choosing: false });
             const kind = classifyError(err);
             if (kind === 'cancel') return;
@@ -110,20 +139,23 @@ Page({
         }));
       })
       .catch(() => {
+        if (this._unloaded) return;
         this.setData({ choosing: false });
         wx.showToast({ title: '需要同意隐私指引后才能选点', icon: 'none' });
       });
   },
 
-  goBack() { if (!this.data.saving) wx.navigateBack(); },
+  goBack() { if (!this.locked()) wx.navigateBack(); },
 
   savePlace() {
-    if (this.data.saving) return;
+    if (this.locked()) return;
     if (this.data.choosing) { wx.showToast({ title: '正在选点，请稍后再保存', icon: 'none' }); return; }
     const f = this.data.form;
     const name = String(f.name || '').trim();
     if (!name) { wx.showToast({ title: '请填写地点名称，如：家、公司', icon: 'none' }); return; }
-    if (name.length > 20) { wx.showToast({ title: '地点名称最多20个字', icon: 'none' }); return; }
+    if (name.length > 80 || (name.length > 20 && name !== this._originalName)) {
+      wx.showToast({ title: '地点名称最多20个字', icon: 'none' }); return;
+    }
     if (!geo.isValidLocation(f.latitude, f.longitude)) {
       wx.showToast({ title: '请先在地图上选点', icon: 'none' });
       return;
@@ -133,11 +165,17 @@ Page({
       wx.showToast({ title: '已有同名常用地点，请改名区分', icon: 'none' });
       return;
     }
+    if (!f.id && places.length >= 200) {
+      wx.showToast({ title: '常用地点已达上限200个，请先删除一些', icon: 'none', duration: 2500 });
+      return;
+    }
     if (f.id && !places.some((x) => x.id === f.id)) {
       wx.showToast({ title: '常用地点已不存在，请刷新后重试', icon: 'none' });
       this.scheduleBack(600);
       return;
     }
+    this._savingLock = true;
+    this.setData({ saving: true });
     try {
       store.upsertPlace({
         id: f.id || store.uid(), name, kind: f.kind || 'other',
@@ -145,10 +183,11 @@ Page({
         address: String(f.address || '').trim()
       });
     } catch (e) {
+      this._savingLock = false;
+      this.setData({ saving: false });
       wx.showToast({ title: (e && e.userMessage) || '保存失败，请重试', icon: 'none' });
       return;
     }
-    this.setData({ saving: true });
     wx.showToast({ title: '常用地点已保存', icon: 'success' });
     this.scheduleBack(500);
   }

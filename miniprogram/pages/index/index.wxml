@@ -80,7 +80,7 @@
   </view>
 
   <!-- 多记录切换 -->
-  <scroll-view class="record-tabs" scroll-x wx:if="{{showPremiumFeatures && activeRecords.length > 1 && !formVisible}}">
+  <scroll-view class="record-tabs" scroll-x wx:if="{{activeRecords.length > 1 && !formVisible}}">
     <view
       wx:for="{{activeRecords}}"
       wx:key="id"
@@ -223,15 +223,15 @@
         <view class="muted">坐标 {{formLocation.latitudeText}}, {{formLocation.longitudeText}}<text wx:if="{{formLocation.accuracyText !== null}}"> · 精度约 {{formLocation.accuracyText}} 米</text></view>
         <view class="location-warn" wx:if="{{formLocation.accuracy > 50}}">定位精度较差，地下 GPS 弱时偏差可能较大。填好车位信息，再拍张柱号照片最靠谱。</view>
         <view class="btn-row location-actions">
-          <button class="btn-ghost small-btn" bindtap="getCurrentLocation" loading="{{locating}}">重新定位</button>
-          <button class="btn-ghost small-btn" bindtap="chooseOnMap">地图选点</button>
+          <button class="btn-ghost small-btn" bindtap="getCurrentLocation" loading="{{locating}}" disabled="{{locating || choosing}}">重新定位</button>
+          <button class="btn-ghost small-btn" bindtap="chooseOnMap" loading="{{choosing}}" disabled="{{locating || choosing}}">地图选点</button>
           <button class="btn-ghost small-btn" bindtap="clearFormLocation">清除定位</button>
         </view>
       </view>
       <view wx:else>
         <view class="btn-row">
-          <button class="btn-soft" bindtap="getCurrentLocation" loading="{{locating}}">获取当前位置</button>
-          <button class="btn-ghost" bindtap="chooseOnMap">地图选点</button>
+          <button class="btn-soft" bindtap="getCurrentLocation" loading="{{locating}}" disabled="{{locating || choosing}}">获取当前位置</button>
+          <button class="btn-ghost" bindtap="chooseOnMap" loading="{{choosing}}" disabled="{{locating || choosing}}">地图选点</button>
         </view>
         <view class="muted field-hint">不定位也可以，只填车位信息同样能找车。</view>
       </view>
@@ -239,7 +239,7 @@
 
     <view class="field">
       <view class="field-label">停车场名称</view>
-      <input class="field-input" placeholder-class="input-placeholder" placeholder="如：万达广场地下停车场" value="{{form.parkingName}}" data-field="parkingName" bindinput="onFieldInput" maxlength="40" />
+      <input class="field-input" placeholder-class="input-placeholder" placeholder="如：万达广场地下停车场" value="{{form.parkingName}}" data-field="parkingName" bindinput="onFieldInput" maxlength="40" disabled="{{addingPhotos}}" />
     </view>
 
     <view class="recognized-tip" wx:if="{{recognizedTip}}">{{recognizedTip}}</view>
@@ -258,7 +258,7 @@
         <view wx:for="{{areaQuickChips}}" wx:key="label" class="chip chip-sm {{item.active ? 'chip-active' : ''}}" data-kind="area" data-value="{{item.value}}" bindtap="toggleQuickNote">{{item.label}}</view>
       </view>
       <view class="field-label note-label">车位与备注</view>
-      <textarea class="field-input field-textarea" placeholder-class="input-placeholder textarea-placeholder" placeholder="如：128号，靠近3号电梯，柱子编号C-128" value="{{form.note}}" data-field="note" bindinput="onFieldInput" maxlength="200" />
+      <textarea class="field-input field-textarea" placeholder-class="input-placeholder textarea-placeholder" placeholder="如：128号，靠近3号电梯，柱子编号C-128" value="{{form.note}}" data-field="note" bindinput="onFieldInput" maxlength="200" disabled="{{addingPhotos}}" />
     </view>
 
     <view class="field">
@@ -343,7 +343,7 @@
         <view wx:for="{{formPhotoItems}}" wx:key="path" class="photo-wrap">
           <image lazy-load class="photo-item" src="{{item.path}}" mode="aspectFill" data-url="{{item.path}}" data-source="form" bindtap="previewPhoto" />
           <view class="photo-badge" wx:if="{{item.annotated}}">标注图</view>
-          <view class="photo-remove" data-index="{{index}}" bindtap="removeFormPhoto">×</view>
+          <view class="photo-remove" data-path="{{item.path}}" bindtap="removeFormPhoto">×</view>
         </view>
         <view class="photo-add" wx:if="{{formPhotos.length < photoLimit}}" bindtap="addPhotos">
           <view class="photo-add-icon">＋</view>

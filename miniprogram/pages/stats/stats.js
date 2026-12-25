@@ -66,8 +66,22 @@ Page({
     posterTotalCount: 0,
     storageWarning: ''
   },
+  onShareTimeline() {
+    // 菜单转发朋友圈只发通用入口，不带记录/坐标等页面参数
+    return { title: 'ZParking：停好车记一下，找车不迷路', query: '' };
+  },
+
+  onHide() {
+    // 离开页面作废在途海报生成，旧回调不弹分享菜单/不写 busy
+    this._posterGen = (this._posterGen || 0) + 1;
+    if (this.data.posterBusy) this.setData({ posterBusy: false });
+  },
+  onUnload() {
+    this._posterGen = (this._posterGen || 0) + 1;
+  },
   onShow() {
-    // 回到本页时重置海报 busy，避免上次生成被打断后按钮永久转圈
+    // 回到本页时作废上一代海报并重置 busy，避免上次生成被打断后按钮永久转圈
+    this._posterGen = (this._posterGen || 0) + 1;
     if (this.data.posterBusy) this.setData({ posterBusy: false });
     const history = store.getHistoryRecords();
     const allRecords = history.concat(store.getActiveRecords());
@@ -171,7 +185,7 @@ Page({
           feeNote: c.unestimated ? '未估算 ' + c.unestimated + ' 次' : ''
         });
       })
-    }, () => { renderChinaCanvas(this, '#provinceCanvas', provinceAtlas.litNames, true); });
+    }, () => { renderChinaCanvas(this, '#provinceCanvas', provinceAtlas.litNames, true, { force: true }); });
   },
   applyAtlasPage(page) {
     const all = this._atlasAllPlaces || [];
@@ -203,12 +217,23 @@ Page({
    */
   shareAtlasPoster() {
     if (this.data.posterBusy) return;
+    const gen = (this._posterGen = (this._posterGen || 0) + 1);
+    const current = () => gen === this._posterGen;
+    // 快照本代数据，生成期间页面刷新不串数据
+    const snapshot = {
+      atlasLitCount: this.data.atlasLitCount,
+      provinceLitCount: this.data.provinceLitCount,
+      provinceTotalCount: this.data.provinceTotalCount,
+      posterTotalCount: this.data.posterTotalCount,
+      provinceLitNames: (this.data.provinceLitNames || []).slice()
+    };
     this.setData({ posterBusy: true });
-    const done = () => { if (this.data.posterBusy) this.setData({ posterBusy: false }); };
+    const done = () => { if (current() && this.data.posterBusy) this.setData({ posterBusy: false }); };
     try {
     const query = wx.createSelectorQuery();
     if (query.in) query.in(this);
     query.select('#posterCanvas').fields({ node: true }).exec((res) => {
+      if (!current()) return;
       try {
       if (!res || !res[0] || !res[0].node) {
         done();
@@ -219,7 +244,7 @@ Page({
       const canvas = res[0].node;
       canvas.width = W; canvas.height = H;
       const ctx = canvas.getContext('2d');
-      const d = this.data;
+      const d = snapshot;
       // 背景
       const bg = ctx.createLinearGradient(0, 0, W, H);
       bg.addColorStop(0, '#eef1fe'); bg.addColorStop(0.55, '#f6f7fb'); bg.addColorStop(1, '#f1ebff');
@@ -291,6 +316,7 @@ Page({
       wx.canvasToTempFilePath({
         canvas, fileType: 'jpg', quality: 0.92,
         success: (out) => {
+          if (!current()) return;
           done();
           const path = out.tempFilePath;
           if (typeof wx.showShareImageMenu === 'function') {
@@ -307,11 +333,13 @@ Page({
           }
         },
         fail: () => {
+          if (!current()) return;
           done();
           wx.showToast({ title: '分享图生成失败，请重试', icon: 'none' });
         }
       });
       } catch (e2) {
+        if (!current()) return;
         done();
         wx.showToast({ title: '分享图生成失败，请重试', icon: 'none' });
       }

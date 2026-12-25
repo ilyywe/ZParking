@@ -1,8 +1,16 @@
 {
-  "desc": "ZParking sitemap",
+  "desc": "ZParking sitemap：仅首页与功能隐私说明可被索引，其余页面含本地数据相关功能不索引",
   "rules": [
     {
       "action": "allow",
+      "page": "pages/index/index"
+    },
+    {
+      "action": "allow",
+      "page": "pages/about/about"
+    },
+    {
+      "action": "disallow",
       "page": "*"
     }
   ]

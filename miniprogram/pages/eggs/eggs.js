@@ -12,7 +12,8 @@ Page({
     totalUnlocked: 0,
     totalAll: 0,
     progress: 0,
-    allUnlocked: false
+    allUnlocked: false,
+    storageWarning: ''
   },
 
   onShow() {
@@ -22,7 +23,8 @@ Page({
   refresh() {
     const atlas = eggs.buildEggAtlas(store.loadRecords(), store.getFavorites());
     this.setData(Object.assign({}, atlas, {
-      allUnlocked: atlas.totalAll > 0 && atlas.totalUnlocked >= atlas.totalAll
+      allUnlocked: atlas.totalAll > 0 && atlas.totalUnlocked >= atlas.totalAll,
+      storageWarning: store.getDataHealth().warning
     }));
   },
 

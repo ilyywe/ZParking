@@ -42,6 +42,7 @@ Page({
     strokeCount: 0,
     saving: false,
     ready: false,
+    loadFailed: false,
     photoCount: 0,
     photoLimit: config.PREMIUM_PHOTO_LIMIT,
     currentAnnotated: false,
@@ -59,6 +60,12 @@ Page({
   _current: null,
   _alive: true,
   _navTimer: null,
+  _touchId: null,
+
+  onShareTimeline() {
+    // 菜单转发朋友圈只发通用入口，不带记录/坐标等页面参数
+    return { title: 'ZParking：停好车记一下，找车不迷路', query: '' };
+  },
 
   onLoad(options) {
     this._recordId = options && options.recordId ? decodeURIComponent(options.recordId) : '';
@@ -98,12 +105,23 @@ Page({
     if (this._navTimer) { clearTimeout(this._navTimer); this._navTimer = null; }
   },
 
+  retryLoad() {
+    if (this.data.saving) return;
+    this.setData({ loadFailed: false, ready: false });
+    this.initCanvas();
+  },
+
   initCanvas() {
-    if (!this._photoPath) return;
+    if (!this._photoPath) {
+      if (this._alive) this.setData({ loadFailed: true, ready: false });
+      return;
+    }
     const query = wx.createSelectorQuery();
     query.select('#annotateCanvas').fields({ node: true, size: true }).exec((res) => {
+      if (!this._alive) return;
       if (!res || !res[0] || !res[0].node) {
-        wx.showToast({ title: '画布初始化失败，请返回重试', icon: 'none' });
+        this.setData({ loadFailed: true, ready: false });
+        wx.showToast({ title: '画布初始化失败，请重试', icon: 'none' });
         return;
       }
       const canvas = res[0].node;
@@ -120,11 +138,15 @@ Page({
 
       const img = canvas.createImage();
       img.onload = () => {
+        if (!this._alive) return;
         this._img = img;
-        this.setData({ ready: true });
+        this.setData({ ready: true, loadFailed: false });
         this.redraw();
       };
       img.onerror = () => {
+        if (!this._alive) return;
+        this._img = null;
+        this.setData({ ready: false, loadFailed: true });
         wx.showToast({ title: '照片加载失败，原图未受影响', icon: 'none' });
       };
       img.src = this._photoPath;
@@ -156,10 +178,22 @@ Page({
     ctx.lineCap = 'round';
     ctx.lineJoin = 'round';
     if (s.type === 'pen' && s.points.length) {
+      if (s.points.length === 1) {
+        // 单点也画圆点，不出现点了没痕迹
+        ctx.beginPath();
+        ctx.arc(s.points[0].x, s.points[0].y, ctx.lineWidth / 2 + 1, 0, Math.PI * 2);
+        ctx.fill();
+        return;
+      }
       ctx.beginPath();
       ctx.moveTo(s.points[0].x, s.points[0].y);
       s.points.forEach((p) => ctx.lineTo(p.x, p.y));
       ctx.stroke();
+    } else if ((s.type === 'circle' || s.type === 'arrow') &&
+        Math.abs(s.end.x - s.start.x) < 2 && Math.abs(s.end.y - s.start.y) < 2) {
+      ctx.beginPath();
+      ctx.arc(s.start.x, s.start.y, ctx.lineWidth / 2 + 1, 0, Math.PI * 2);
+      ctx.fill();
     } else if (s.type === 'circle') {
       const rx = Math.abs(s.end.x - s.start.x) / 2;
       const ry = Math.abs(s.end.y - s.start.y) / 2;
@@ -193,22 +227,28 @@ Page({
   },
 
   touchPoint(e) {
-    const t = (e.touches && e.touches[0]) || (e.changedTouches && e.changedTouches[0]);
+    const list = (e.touches && e.touches.length ? e.touches : e.changedTouches) || [];
+    // 只认起笔的那根手指，第二根手指的移动/抬起不串入当前笔画
+    const t = this._touchId == null
+      ? list[0]
+      : list.find((x) => x.identifier === this._touchId);
     if (!t) return null;
-    return { x: t.x, y: t.y };
+    return { x: t.x, y: t.y, identifier: t.identifier };
   },
 
   onTouchStart(e) {
-    if (!this.data.ready) return;
+    if (!this.data.ready || this.data.saving || this._current) return;
+    if (e.touches && e.touches.length > 1) return;
     const p = this.touchPoint(e);
     if (!p) return;
+    this._touchId = p.identifier == null ? null : p.identifier;
     if (this.data.tool === 'pen') this._current = { type: 'pen', points: [p] };
     else this._current = { type: this.data.tool, start: p, end: p };
     this.redraw();
   },
 
   onTouchMove(e) {
-    if (!this._current) return;
+    if (!this._current || this.data.saving) return;
     const p = this.touchPoint(e);
     if (!p) return;
     if (this._current.type === 'pen') this._current.points.push(p);
@@ -216,26 +256,35 @@ Page({
     this.redraw();
   },
 
-  onTouchEnd() {
+  onTouchEnd(e) {
     if (!this._current) return;
+    // 抬起的不是起笔手指：不结束当前笔画
+    const changed = (e && e.changedTouches) || [];
+    if (this._touchId != null && changed.length &&
+        !changed.some((x) => x.identifier === this._touchId)) return;
     this._strokes.push(this._current);
     this._current = null;
+    this._touchId = null;
     this.setData({ strokeCount: this._strokes.length });
     this.redraw();
   },
 
   setTool(e) {
+    if (this.data.saving) return;
     this.setData({ tool: e.currentTarget.dataset.tool });
   },
 
   undo() {
+    if (this.data.saving || !this._strokes.length) return;
     this._strokes.pop();
     this.setData({ strokeCount: this._strokes.length });
     this.redraw();
   },
 
   clearStrokes() {
+    if (this.data.saving) return;
     this._strokes = [];
+    this._touchId = null;
     this._current = null;
     this.setData({ strokeCount: 0 });
     this.redraw();
@@ -248,11 +297,16 @@ Page({
 
   onTouchCancel() {
     this._current = null;
+    this._touchId = null;
     this.redraw();
   },
 
   save() {
     if (this.data.saving) return;
+    if (this.data.loadFailed) {
+      wx.showToast({ title: '照片加载失败，请点重新加载', icon: 'none' });
+      return;
+    }
     if (!this.data.ready || !this._canvas) {
       wx.showToast({ title: '照片还没准备好，请稍候', icon: 'none' });
       return;
@@ -285,10 +339,11 @@ Page({
         confirmColor: '#d64545',
         cancelText: '取消',
         success: (res) => {
+          if (!this._alive) return;
           if (!res.confirm) { this.setData({ saving: false }); return; }
           this.doSave();
         },
-        fail: () => { this.setData({ saving: false }); }
+        fail: () => { if (this._alive) this.setData({ saving: false }); }
       });
       return;
     }
@@ -297,11 +352,13 @@ Page({
   },
 
   doSave() {
+    if (!this._alive) return;
     wx.canvasToTempFilePath({
       canvas: this._canvas,
       fileType: 'jpg',
       quality: 0.9,
       success: (res) => {
+        if (!this._alive) return;
         photosUtil.persistPhotos([res.tempFilePath])
           .then((saved) => {
             if (!saved.length) throw new Error('persist failed');
@@ -362,14 +419,16 @@ Page({
               title: replaced ? (replacedOldAnnotated ? '已替换旧标注图' : '标注图已保存（已替换原图）') : '标注图已保存',
               icon: 'success'
             });
-            this._navTimer = setTimeout(() => wx.navigateBack({ fail: () => {} }), 500);
+            this._navTimer = setTimeout(() => { if (this._alive) wx.navigateBack({ fail: () => {} }); }, 500);
           })
           .catch(() => {
+            if (!this._alive) return;
             this.setData({ saving: false });
             wx.showToast({ title: '标注保存失败，原图未受影响', icon: 'none' });
           });
       },
       fail: () => {
+        if (!this._alive) return;
         this.setData({ saving: false });
         wx.showToast({ title: '标注导出失败，原图未受影响', icon: 'none' });
       }

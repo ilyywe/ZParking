@@ -62,6 +62,16 @@ Page({
   _modalBusy: false,
   _lastCompassAt: 0,
   _compassTimer: null,
+  _locateGen: 0,
+  _compassGen: 0,
+  _compassRetryTimer: null,
+  _compassValidAt: 0,
+  _pageVisible: false,
+
+  onShareTimeline() {
+    // 菜单转发朋友圈只发通用入口，不带记录/坐标等页面参数
+    return { title: 'ZParking：停好车记一下，找车不迷路', query: '' };
+  },
 
   onLoad(options) {
     this._recordId = options && options.id ? decodeURIComponent(options.id) : '';
@@ -81,6 +91,13 @@ Page({
       return false;
     }
     this._recordId = record.id;
+    const prev = this.data.record;
+    if (prev && (prev.latitude !== record.latitude || prev.longitude !== record.longitude)) {
+      // 目标坐标变了：旧距离/方位立即作废，等重新定位
+      this._targetBearing = null;
+      this._locateGen += 1;
+      this.setData({ distanceText: '', directionText: '', hasDirection: false, arrowZoom: false, nearTip: '', locationAccuracyText: '', locationUpdatedText: '', locating: false });
+    }
     this.setData({
       record: Object.assign({}, record, {
         photoItems: (record.photos || []).map((photo) => ({
@@ -99,11 +116,18 @@ Page({
   },
 
   onShow() {
+    this._pageVisible = true;
     this._findEnteredAt = Date.now();
     this.cleanup();
-    // 重新进入时旧箭头方向已过期，先隐藏，等罗盘新数据再显示
-    this.setData({ hasDirection: false, compassUnavailable: false, arrowZoom: false });
+    // 重新进入时旧距离/方位/箭头都已过期，先清掉，等重新定位+罗盘新数据再显示
+    this._targetBearing = null;
+    this.setData({
+      hasDirection: false, compassUnavailable: false, arrowZoom: false,
+      distanceText: '', directionText: '', nearTip: '',
+      locationAccuracyText: '', locationUpdatedText: '', locationNote: ''
+    });
     this._lastCompassAt = 0;
+    this._compassValidAt = 0;
     this.reloadRecord();
     this._timer = setInterval(() => {
       // 罗盘长时间没新数据时隐藏箭头，不拿旧方向误导
@@ -121,12 +145,16 @@ Page({
     }
   },
 
-  onHide() { this.cleanup(); },
-  onUnload() { this.cleanup(); },
+  onHide() { this._pageVisible = false; this.cleanup(); },
+  onUnload() { this._pageVisible = false; this.cleanup(); },
 
   cleanup() {
+    // 作废在途定位与罗盘重试：hide 后回调一律丢弃，不写回、不清新标志
+    this._locateGen += 1;
+    this._compassGen += 1;
     if (this._timer) { clearInterval(this._timer); this._timer = null; }
     if (this._compassTimer) { clearTimeout(this._compassTimer); this._compassTimer = null; }
+    if (this._compassRetryTimer) { clearTimeout(this._compassRetryTimer); this._compassRetryTimer = null; }
     if (this._navTimer) { clearTimeout(this._navTimer); this._navTimer = null; }
     if (this.data.locating) this.setData({ locating: false });
     if (this._compassHandler && wx.offCompassChange) {
@@ -166,12 +194,16 @@ Page({
   locate() {
     const r = this.data.record;
     if (!r || this.data.locating || !this.data.hasLocation) return;
+    const gen = ++this._locateGen;
+    const current = () => gen === this._locateGen && this._pageVisible;
     this.setData({ locating: true });
     ensurePrivacyAuthorize()
       .then(() => {
+        if (!current()) return;
         wx.getLocation({
           type: 'gcj02',
           success: (res) => {
+            if (!current()) return;
             const latest = store.getRecordById(r.id);
             if (!latest || latest.status !== 'active' || latest.latitude !== r.latitude || latest.longitude !== r.longitude) {
               this.setData({ locating: false });
@@ -197,6 +229,7 @@ Page({
             });
           },
           fail: (err) => {
+            if (!current()) return;
             const msg = (err && err.errMsg) || '';
             console.error('找车页定位失败：', msg);
             const kind = classifyError(err);
@@ -213,6 +246,7 @@ Page({
         });
       })
       .catch((err) => {
+        if (!current()) return;
         const msg = (err && err.errMsg) || '';
         console.error('找车页隐私授权失败：', msg);
         this.setData({
@@ -230,37 +264,67 @@ Page({
       return;
     }
     if (this._compassHandler) return;
+    const gen = this._compassGen;
+    const current = () => gen === this._compassGen && this._pageVisible;
     this._compassHandler = (res) => {
+      if (!current()) return;
+      // 只有方向值合法才算罗盘活着；无方位目标时也记录存活，不误判不可用
+      if (!res || res.direction == null || !isFinite(res.direction)) return;
+      this._compassValidAt = Date.now();
+      if (this.data.compassUnavailable) this.setData({ compassUnavailable: false });
+      if (this._targetBearing == null) return;
       const now = Date.now();
       if (now - this._lastCompassAt < 100) return;
-      this._lastCompassAt = now;
-      if (this._targetBearing == null || !res || res.direction == null || !isFinite(res.direction)) return;
       const rel = geo.relativeBearing(this._targetBearing, res.direction);
       if (rel == null) return;
+      this._lastCompassAt = now;
       this.setData({ arrowDeg: Math.round(rel), hasDirection: true, compassUnavailable: false });
     };
     try {
       wx.onCompassChange(this._compassHandler);
-      wx.startCompass({
-        fail: () => {
-          // 无罗盘/罗盘不可用：隐藏箭头并明说，不显示指向正北的假箭头
-          this.setData({ hasDirection: false, compassUnavailable: true, arrowZoom: false });
-        }
-      });
     } catch (e) {
+      this._compassHandler = null;
       this.setData({ hasDirection: false, compassUnavailable: true, arrowZoom: false });
       return;
     }
-    // 罗盘接口没报错但一直没数据（无传感器等）也按不可用处理，箭头保持隐藏
+    // start 失败先重试（间隔 1 秒、最多 2 次），都失败才判不可用；重试不重复注册 handler
+    let attempts = 0;
+    const tryStart = () => {
+      if (!current()) return;
+      attempts += 1;
+      try {
+        wx.startCompass({
+          success: () => {},
+          fail: () => {
+            if (!current()) return;
+            if (attempts <= 2) {
+              this._compassRetryTimer = setTimeout(() => { this._compassRetryTimer = null; tryStart(); }, 1000);
+            } else {
+              this.setData({ hasDirection: false, compassUnavailable: true, arrowZoom: false });
+            }
+          }
+        });
+      } catch (e) {
+        if (attempts <= 2) {
+          this._compassRetryTimer = setTimeout(() => { this._compassRetryTimer = null; tryStart(); }, 1000);
+        } else if (current()) {
+          this.setData({ hasDirection: false, compassUnavailable: true, arrowZoom: false });
+        }
+      }
+    };
+    tryStart();
+    // 接口没报错但一直没有合法罗盘数据（无传感器等）也按不可用处理；
+    // 判定看最近合法数据时间，方位目标晚到也不会误判/漏判
     if (this._compassTimer) clearTimeout(this._compassTimer);
+    const startedAt = Date.now();
     this._compassTimer = setTimeout(() => {
       this._compassTimer = null;
-      if (!this.data.hasDirection && !this._lastCompassAt) {
-        this.setData({ compassUnavailable: true });
+      if (!current()) return;
+      if (this._compassValidAt < startedAt && !this.data.hasDirection) {
+        this.setData({ compassUnavailable: true, arrowZoom: false });
       }
     }, 4000);
   },
-
 
   // 点击方向标放大/恢复（不用传感器）：放大后保持，再点恢复；罗盘方向照常转动
   toggleArrowZoom() {
@@ -274,8 +338,10 @@ Page({
   },
 
   copySpot() {
+    if (this._copyBusy) return;
     const text = this.data.canCopySpot ? this.data.spotBig : '';
     if (!text) { wx.showToast({ title: '这条记录还没有车位信息', icon: 'none' }); return; }
+    this._copyBusy = true;
     ensurePrivacyAuthorize()
       .then(() => {
         wx.setClipboardData({
@@ -284,10 +350,11 @@ Page({
           fail: (err) => {
             console.error('复制车位失败：', (err && err.errMsg) || '');
             wx.showToast({ title: '复制失败，请长按车位信息手动复制', icon: 'none' });
-          }
+          },
+          complete: () => { this._copyBusy = false; }
         });
       })
-      .catch(() => wx.showToast({ title: '未同意隐私指引，暂时无法复制', icon: 'none' }));
+      .catch(() => { this._copyBusy = false; wx.showToast({ title: '未同意隐私指引，暂时无法复制', icon: 'none' }); });
   },
 
   toggleRecordChargingStatus() {
@@ -295,8 +362,10 @@ Page({
     const r = this.data.record;
     if (!r || !this.data.chargingStatus) return;
     this._chargingBusy = true;
-    const latest = store.getRecordById(r.id);
-    if (!latest || latest.status !== 'active') { this.reloadRecord(); return; }
+    let latest = null;
+    try { latest = store.getRecordById(r.id); }
+    catch (e) { this._chargingBusy = false; wx.showToast({ title: '保存失败，请重试', icon: 'none' }); return; }
+    if (!latest || latest.status !== 'active') { this._chargingBusy = false; this.reloadRecord(); return; }
     const wasWaiting = latest.chargingStatus === 'waiting';
     const toFull = latest.chargingStatus === 'charging';
     latest.chargingStatus = toFull ? 'full' : 'charging';
@@ -311,13 +380,20 @@ Page({
     }
     this._chargingBusy = false;
     this.reloadRecord();
-    wx.showToast({ title: wasWaiting ? '已开始充电' : toFull ? '已标为已充满' : '已恢复充电中', icon: 'success' });
+    const firstFull = toFull && eggs.markSeen('fullcharge');
+    wx.showToast({ title: wasWaiting ? '已开始充电' : firstFull ? '满电出发 ⚡' : toFull ? '已标为已充满' : '已恢复充电中', icon: 'success' });
   },
 
   previewPhoto(e) {
+    if (this._previewBusy) return;
     const url = e.currentTarget.dataset.url;
     const urls = (this.data.record && this.data.record.photos) || [];
-    if (url && urls.length) wx.previewImage({ current: url, urls });
+    if (!url || !urls.length || urls.indexOf(url) < 0) return;
+    this._previewBusy = true;
+    wx.previewImage({
+      current: url, urls,
+      complete: () => { setTimeout(() => { this._previewBusy = false; }, 400); }
+    });
   },
 
   goParking() {
@@ -378,27 +454,33 @@ Page({
     });
   },
   openPayQr() {
+    if (this._previewBusy) return;
     const url = this.data.payQrPhoto;
     if (!url) return;
+    this._previewBusy = true;
     wx.previewImage({
       current: url, urls: [url],
-      fail: () => wx.showToast({ title: '缴费码图片打开失败，可能已被删除，请重新收藏', icon: 'none' })
+      fail: () => wx.showToast({ title: '缴费码图片打开失败，可能已被删除，请重新收藏', icon: 'none' }),
+      complete: () => { setTimeout(() => { this._previewBusy = false; }, 400); }
     });
   },
 
   navigateToCar() {
+    if (this._openLocBusy) return;
     const r = this.data.record;
     if (!r || !geo.isValidLocation(r.latitude, r.longitude)) {
       wx.showToast({ title: '这条记录没有定位，请按车位信息找车', icon: 'none' });
       return;
     }
+    this._openLocBusy = true;
     wx.openLocation({
       latitude: r.latitude,
       longitude: r.longitude,
       name: r.parkingName || r.locationName || '停车位置',
       address: r.address || this.data.spotBig,
       scale: 18,
-      fail: () => wx.showToast({ title: '打开地图失败', icon: 'none' })
+      fail: () => wx.showToast({ title: '打开地图失败', icon: 'none' }),
+      complete: () => { setTimeout(() => { this._openLocBusy = false; }, 500); }
     });
   }
 });

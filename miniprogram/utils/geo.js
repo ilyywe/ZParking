@@ -97,7 +97,9 @@ function directionText(bearing) {
 function formatDistance(meters) {
   const m = finiteNumber(meters);
   if (m === null || m < 0) return '';
-  if (m < 1000) return Math.round(m) + ' 米';
+  // 进位后换单位：999.6 米四舍五入是 1000 米，应显示 1.0 公里而不是「1000 米」
+  const roundedMeters = Math.round(m);
+  if (roundedMeters < 1000) return roundedMeters + ' 米';
   return (m / 1000).toFixed(m < 10000 ? 1 : 0) + ' 公里';
 }
 
