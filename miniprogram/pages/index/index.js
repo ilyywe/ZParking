@@ -398,12 +398,10 @@ Page({
 
   onHide() {
     this._pageVisible = false;
-    // 隐藏后在途定位/选点/加照片回调一律作废，不写回表单
-    this._locGen += 1;
-    this._photoGen += 1;
-    if (this.data.locating || this.data.choosing || this.data.addingPhotos) {
-      this.setData({ locating: false, choosing: false, addingPhotos: false });
-    }
+    // 注意：地图选点/拍照选图会打开微信原生页面，同样触发 onHide，
+    // 不能在这里作废在途回调，否则选完回来结果被丢弃、看起来没反应。
+    // 回调只由表单关闭/清除/卸载作废（resetFormState/clearFormLocation/onUnload），
+    // busy 标志也留给回调自己清。
     this.stopTimer();
     this.clearEggTimer();
     this.clearTapScene();
@@ -1358,13 +1356,14 @@ Page({
         }
         wx.chooseLocation(Object.assign(options, {
           success: (res) => {
-            this._applyFormLocation(gen, session, withLocationText({
+            const applied = this._applyFormLocation(gen, session, withLocationText({
               latitude: res.latitude,
               longitude: res.longitude,
               locationName: res.name || '',
               address: res.address || '',
               accuracy: null
             }));
+            if (applied) wx.showToast({ title: '已选好位置', icon: 'success' });
           },
           fail: (err) => {
             if (!this._locCurrent(gen, session)) return;
