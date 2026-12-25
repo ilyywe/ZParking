@@ -140,7 +140,7 @@ Page({
   refreshTime() {
     const r = this.data.record;
     if (!r) return;
-    const fee = store.resolveFeeSettings(r, store.getFeeSettings());
+    const fee = store.resolveFeeSettings(r);
     const estimated = calcFee(r.createdAt, Date.now(), fee);
     const free = freeTimeStatus(r.createdAt, Date.now(), fee.freeMinutes);
     const chargeType = store.effectiveChargeType(r);

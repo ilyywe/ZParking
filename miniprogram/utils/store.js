@@ -11,7 +11,7 @@
  * - 写入捕获异常并归一化为带 code/userMessage 的错误，超限单独分类，
  *   同时 toast 提示用户（页面 catch 后自己的 toast 会覆盖它）；
  * - 坐标统一走 geo.normalizeLocation：空/布尔/(0,0) 一律存 null,null；
- * - 费率快照全锁定：feeRuleSnapshot 是对象即已锁定，缺项不再回退全局；
+ * - 费率快照全锁定：feeRuleSnapshot 是对象即已锁定，缺项保持未设置；
  *   结束时未估算落 feeNotEstimated=true，历史永不追溯补算。
  */
 const config = require('../config/index');
@@ -277,7 +277,7 @@ function hasFeeRule(rule) {
   return FEE_FIELDS.some((field) => r[field] !== null);
 }
 
-/** 记录费率是否已全锁定（有快照对象，缺项也不回退全局）。 */
+/** 记录费率是否已全锁定（有快照对象，缺项保持未设置）。 */
 function isFeeRuleLocked(record) {
   return !!record && isPlainObject(record.feeRuleSnapshot);
 }
@@ -291,50 +291,42 @@ function effectiveChargeType(obj) {
 }
 
 /**
- * 有效费率：
- * - 记录已有 feeRuleSnapshot 对象 = 全锁定，只用快照，缺项保持 null，
- *   之后改全局/常用规则都不影响这条记录；
- * - 记录未选收费（免费/未选择）不套用全局，避免没填计费却出现倒计时/费用；
- * - 常用停车场规则/裸规则/无快照旧记录：缺项回退用户实际保存的全局值。
+ * 有效费率（只认记录自己的锁定快照）：
+ * - 记录已有 feeRuleSnapshot 对象 = 全锁定，只用快照，缺项保持 null；
+ * - 收费但无快照的旧记录、未选收费、免费：一律不估算（每小时为空）；
+ * - 常用停车场/裸规则只用自身字段，留空保持未设置。
  */
-function resolveFeeSettings(recordOrRule, globalSettings) {
-  const global = normalizeFeeRule(globalSettings);
+function resolveFeeSettings(recordOrRule) {
   if (isPlainObject(recordOrRule) &&
       ('parkingChargeType' in recordOrRule || 'feeRuleSnapshot' in recordOrRule)) {
-    if (effectiveChargeType(recordOrRule) !== 'paid') {
+    if (effectiveChargeType(recordOrRule) !== 'paid' ||
+        !isPlainObject(recordOrRule.feeRuleSnapshot)) {
       return { freeMinutes: null, hourlyFee: null, capFee: null };
     }
-    if (isPlainObject(recordOrRule.feeRuleSnapshot)) {
-      return normalizeFeeRule(recordOrRule.feeRuleSnapshot);
-    }
-    return global; // 旧记录无快照：暂用已保存全局，结束时落费用快照锁定
+    return normalizeFeeRule(recordOrRule.feeRuleSnapshot);
   }
-  let rule = null;
-  if (isPlainObject(recordOrRule)) rule = recordOrRule.feeRule || recordOrRule;
-  const own = normalizeFeeRule(rule);
-  const out = {};
-  FEE_FIELDS.forEach((field) => {
-    out[field] = own[field] !== null ? own[field] : global[field];
-  });
-  return out;
+  const rule = isPlainObject(recordOrRule)
+    ? (recordOrRule.feeRule || recordOrRule) : null;
+  return normalizeFeeRule(rule);
 }
 
-/** 收费记录保存时锁定完整规则快照：表单/常用规则优先，缺项回退已保存全局值，之后不再变化。 */
-function makeFeeRuleSnapshot(rule, globalSettings, favorite) {
-  const resolved = resolveFeeSettings(normalizeFeeRule(rule), globalSettings);
-  return Object.assign(resolved, {
-    favoriteId: favorite ? strField(favorite.id, 100) : '',
-    favoriteName: favorite ? strField(favorite.name, 120) : ''
+/** 收费记录保存时锁定规则快照：只用表单/常用停车场规则，缺项保持未设置。 */
+function makeFeeRuleSnapshot(rule, favorite) {
+  // 兼容旧调用多传的中间参数：直接忽略，只认本条/常用停车场规则
+  const fav = arguments.length >= 3 ? arguments[2] : favorite;
+  return Object.assign(normalizeFeeRule(rule), {
+    favoriteId: fav ? strField(fav.id, 100) : '',
+    favoriteName: fav ? strField(fav.name, 120) : ''
   });
 }
 
 /**
- * 把常用停车场费率解析为完整快照锁定在记录上（专属项优先，缺项按保存时
- * 全局值一并锁定，不再动态回退）。常用停车场无专属费率返回 null（走全局）。
+ * 把常用停车场费率锁定为记录快照。无专属费率返回 null（不估算）。
+ * 兼容旧调用多传的参数并忽略，只锁定常用停车场自己的规则。
  */
-function bindFeeRuleSnapshot(favorite, globalSettings) {
+function bindFeeRuleSnapshot(favorite) {
   if (!favorite || !hasFeeRule(favorite.feeRule)) return null;
-  return makeFeeRuleSnapshot(favorite.feeRule, globalSettings, favorite);
+  return makeFeeRuleSnapshot(favorite.feeRule, favorite);
 }
 
 /** 按名称精确匹配常用停车场（手动填写同名也绑定），names 可传字符串或数组。 */
@@ -420,7 +412,7 @@ function sanitizeRecord(r) {
   out.chargingEndedAt = out.chargingStatus && out.status === 'ended'
     ? (strictTimestamp(r.chargingEndedAt) || out.endedAt) : null;
   // 结束未估算标记：已结束且无费用快照 = 当时未估算，历史/统计永不追溯补算。
-  // 旧数据无此标记也按此归一化，避免之后填了全局费率被追溯。
+  // 旧数据无此标记也按此归一化，避免之后被追溯补算。
   out.feeNotEstimated = out.status === 'ended' ? out.feeSnapshot === null : false;
   out.feeLockedAt = out.status === 'ended' ? strictTimestamp(r.feeLockedAt) : null;
   return out;
@@ -559,7 +551,7 @@ function getRecordById(id) {
  * - 已结束记录：状态/结束时间/时长/费用快照/未估算标记/费率快照/收费类型
  *   全部以已存版本为准，编辑（如只改备注）绝不重锁、不追溯；
  * - 进行中记录：收费类型与绑定停车场未变、且新快照只是把旧快照的空项
- *   用当前全局/常用规则补上（典型的只改备注时页面重算）时，保留旧快照；
+ *   用当前常用规则补上（典型的只改备注时页面重算）时，保留旧快照；
  *   用户明确改了已有费率值/收费类型/绑定对象，或传 allowFeeRuleChange，
  *   才接受新快照；传 preserveFeeLock 则无条件保留旧锁。
  */
@@ -617,7 +609,7 @@ function finalizeEndedRecord(record, endedAt) {
     record.feeNotEstimated = false;
   } else {
     const fee = calcFee(record.createdAt, endTs,
-      resolveFeeSettings(record, getFeeSettings())).fee;
+      resolveFeeSettings(record)).fee;
     record.feeSnapshot = fee === null ? null
       : Math.min(MAX_FEE_SNAPSHOT, Math.round(fee * 100) / 100);
     record.feeNotEstimated = record.feeSnapshot === null;
@@ -668,7 +660,7 @@ function updateRecordNote(id, note, options) {
 
 /**
  * 结束停车：统一写入结束时间、最终时长和最终费用快照。
- * 费用只按已锁定快照算（无快照旧记录按结束时已保存全局算一次后锁定）；
+ * 费用只按已锁定快照算（无快照旧记录不估算）；
  * 未估算（未选收费/每小时未填）落 feeNotEstimated=true，之后永不追溯。
  * 重复结束不覆盖首次快照；读取失败抛错不覆盖。
  */
@@ -771,7 +763,7 @@ function isPremium() {
   return getUnlockUntil() > Date.now();
 }
 
-// ---- 全局费率设置 ----
+// ---- 旧版费率存储（已下线，仅保留兼容清理/旧备份忽略） ----
 function getFeeSettingsResult() {
   const raw = readRaw(FEE_SETTINGS_KEY);
   if (!raw.ok) return { ok: false, exists: false, settings: {}, error: raw.error };
@@ -790,7 +782,7 @@ function getFeeSettingsResult() {
 /** 只返回用户实际保存过的费率项；未保存项不回填默认值，输入框保持空白占位。读取失败返回 {} 并封锁写入。 */
 function getSavedFeeSettings() { return getFeeSettingsResult().settings; }
 
-/** 全局费率只取用户实际保存过的值，未保存项保持未设置，不回填任何默认数字。 */
+/** 旧版兼容读取：新版不再使用旧版费率估算。 */
 function getFeeSettings() { return getSavedFeeSettings(); }
 
 function saveFeeSettings(settings, options) {
@@ -959,7 +951,7 @@ function setLastBackupAt(ts) {
  */
 function getDataHealth() {
   const results = [loadRecordsResult(), loadVehiclesResult(), loadFavoritesResult(),
-    loadPlacesResult(), getFeeSettingsResult()];
+    loadPlacesResult()];
   const blocked = results.some((r) => !r.ok);
   const dropped = results.reduce((s, r) => s + (r.dropped || 0), 0);
   let warning = '';

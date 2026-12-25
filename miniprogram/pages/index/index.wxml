@@ -43,11 +43,36 @@
         <view class="muted" wx:if="{{activeRecords.length}}">共 {{activeRecords.length}} 个停车记录，回来点「一键找车」</view>
         <view class="muted status-desc" wx:else>停好车记一下，找车不迷路</view>
       </view>
-      <view class="status-tags" wx:if="{{testMode || streakBadge || parkingMaster || festival}}">
+      <view class="status-tags" wx:if="{{testMode || streakBadge || parkingMaster || festival || weatherMood}}">
         <text class="tag tag-warn" wx:if="{{testMode}}">开发测试模式</text>
-        <view class="tag festival-tag festival-tag-{{festival.theme}}" wx:if="{{festival}}"><text class="festival-tag-icon">{{festival.icon}}</text><text>{{festival.greeting}}</text></view>
-        <view class="tag egg-master-tag" wx:if="{{parkingMaster}}"><text class="egg-medal-mini">★</text><text>停车达人</text></view>
-        <view class="tag egg-streak-tag" wx:if="{{streakBadge}}"><text class="egg-medal-mini">★</text><text>连续记录7天</text></view>
+        <view class="tag festival-tag festival-tag-{{festival.theme}}" wx:if="{{festival}}" bindtap="playTapScene"><text class="festival-tag-icon">{{festival.icon}}</text><text class="festival-tag-text">{{festival.greeting}}</text></view>
+        <view class="tag festival-tag weather-tag weather-tag-{{weatherMood.theme}}" wx:elif="{{weatherMood}}" bindtap="playTapScene"><text class="festival-tag-icon">{{weatherMood.icon}}</text><text class="festival-tag-text">{{weatherMood.greeting}}</text></view>
+        <view class="tag egg-master-tag" wx:if="{{parkingMaster}}"><text class="egg-medal-mini">★</text><text class="festival-tag-text">停车达人</text></view>
+        <view class="tag egg-streak-tag" wx:if="{{streakBadge}}"><text class="egg-medal-mini">★</text><text class="festival-tag-text">连续记录7天</text></view>
+      </view>
+    </view>
+
+    <!-- 点天气/节日标签特效：无背景，实心小车驶入车位 + 小太阳/小月亮从卡片后升起；整层穿透点击不挡操作，约4.6秒自动消失 -->
+    <view class="tap-scene {{tapScene.night ? 'tap-scene-night' : 'tap-scene-day'}} {{tapScene.dusk ? 'tap-scene-dusk' : ''}}" wx:if="{{tapScene}}">
+      <view class="tap-orb-clip"><view class="tap-orb {{tapScene.night ? 'tap-moon' : 'tap-sun'}}"><view class="tap-orb-core"></view></view></view>
+      <view class="tap-stage">
+        <view class="tap-spot">
+          <view class="tap-spot-line tap-spot-line-left"></view>
+          <view class="tap-spot-line tap-spot-line-right"></view>
+          <view class="tap-spot-p">P</view>
+        </view>
+        <view class="tap-car-wrap">
+          <view class="egg-car tap-car">
+            <view class="tap-car-silhouette"></view>
+            <view class="tap-parked-bubble">停好啦</view>
+            <view class="egg-car-beam"></view>
+            <view class="egg-car-cabin"><view class="egg-car-window egg-car-window-front"></view><view class="egg-car-window egg-car-window-back"></view><view class="tap-car-pillar"></view></view>
+            <view class="tap-car-mirror"></view>
+            <view class="egg-car-body"><view class="egg-car-light"></view><view class="tap-car-taillight"></view><view class="egg-car-door"></view><view class="tap-car-handle"></view><view class="tap-car-skirt"></view></view>
+            <view class="egg-car-wheel egg-car-wheel-back"><view class="egg-car-hub"></view></view>
+            <view class="egg-car-wheel egg-car-wheel-front"><view class="egg-car-hub"></view></view>
+          </view>
+        </view>
       </view>
     </view>
     <button class="btn-primary big-btn" wx:if="{{!formVisible && !activeRecords.length}}" bindtap="startCreate">记录停车位置</button>
@@ -259,7 +284,7 @@
             <input class="field-input" placeholder-class="input-placeholder" type="digit" placeholder="不填不封顶" value="{{formFee.capFee}}" data-field="capFee" bindinput="onFormFeeInput" />
           </view>
         </view>
-        <view class="muted field-hint">留空用常用停车场或已填写的全局规则；都没填就不估算，封顶不填不封顶。</view>
+        <view class="muted field-hint">留空用常用停车场规则；都没填就不估算，封顶不填不封顶。</view>
       </block>
     </view>
 

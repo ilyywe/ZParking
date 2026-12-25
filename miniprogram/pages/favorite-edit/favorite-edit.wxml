@@ -70,7 +70,7 @@
       </view>
     </view>
     <block wx:if="{{favoriteForm.parkingChargeType === 'paid'}}">
-    <view class="field-label">该停车场收费规则（留空用已填的全局规则）</view>
+    <view class="field-label">该停车场收费规则（留空不估算）</view>
     <view class="muted desc">都没填的项不计算，封顶不填不封顶。</view>
     <view class="field-row">
       <view class="field">
@@ -83,7 +83,7 @@
       </view>
       <view class="field">
         <view class="field-label">封顶价（元）</view>
-        <input class="field-input" placeholder-class="input-placeholder" type="digit" placeholder="不填用全局" value="{{favoriteForm.feeCapFee}}" data-field="feeCapFee" bindinput="onFavoriteInput" />
+        <input class="field-input" placeholder-class="input-placeholder" type="digit" placeholder="不填不封顶" value="{{favoriteForm.feeCapFee}}" data-field="feeCapFee" bindinput="onFavoriteInput" />
       </view>
     </view>
     </block>

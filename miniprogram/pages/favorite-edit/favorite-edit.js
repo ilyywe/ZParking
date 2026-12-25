@@ -23,7 +23,7 @@ function emptyFavoriteForm() {
   };
 }
 
-/** 表单费率：留空=null（回退已填的全局值，全局未填则未设置），填了必须是 >=0 数字，否则返回 null 表示校验失败。 */
+/** 表单费率：留空=null（未设置，不估算），填了必须是 >=0 数字，否则返回 null 表示校验失败。 */
 function parseFeeRuleForm(f) {
   const fields = [['feeFreeMinutes', 'freeMinutes'], ['feeHourlyFee', 'hourlyFee'], ['feeCapFee', 'capFee']];
   const rule = { freeMinutes: null, hourlyFee: null, capFee: null };
@@ -332,7 +332,7 @@ Page({
     if(!idleCheck.ok){wx.showToast({title:idleCheck.error,icon:'none'});return;}
     const idleFeeRate=idleCheck.idleFeeRate; const idleFeeFreeMinutes=idleCheck.idleFeeFreeMinutes;
     const feeRule = f.parkingChargeType === 'paid' ? parseFeeRuleForm(f) : { freeMinutes: null, hourlyFee: null, capFee: null };
-    if (!feeRule) { wx.showToast({ title: '停车费规则请填数字，留空用已填的全局规则', icon: 'none' }); return; }
+    if (!feeRule) { wx.showToast({ title: '停车费规则请填数字，留空不估算', icon: 'none' }); return; }
     const existing = f.id ? favorites.find((x) => x.id === f.id) : null;
     if (f.id && !existing) {
       wx.showToast({ title: '常用停车场已不存在，请刷新后重试', icon: 'none' });

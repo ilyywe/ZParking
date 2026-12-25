@@ -307,6 +307,52 @@ function festivalEgg(nowTs) {
   return null;
 }
 
+/**
+ * 平时天气感小图标（无节日时首页状态卡右上角）：只按本机时段与季节换图标和问候，
+ * 不联网、不读位置、不报真实天气，文案只是时段问候，避免误导成天气预报。
+ * 节日当天由调用方优先显示节日标签，本函数不参与节日判定。
+ */
+function weatherMood(nowTs) {
+  const now = typeof nowTs === 'number' && isFinite(nowTs) ? nowTs : Date.now();
+  const d = new Date(now);
+  if (isNaN(d.getTime())) return null;
+  const h = d.getHours();
+  const m = d.getMonth() + 1;
+  const winter = m === 12 || m <= 2;
+  const spring = m >= 3 && m <= 5;
+  const autumn = m >= 9 && m <= 11;
+  if (h >= 23 || h < 5) return { icon: '月', greeting: '夜深了', theme: 'night' };
+  if (h >= 20) return { icon: '月', greeting: '晚上好', theme: 'night' };
+  if (h >= 18) return { icon: '☀', greeting: '傍晚好', theme: 'sunset' };
+  if (h < 8) return { icon: '☀', greeting: '早上好', theme: 'dawn' };
+  if (h < 12) {
+    if (winter) return { icon: '雪', greeting: '上午好', theme: 'snowmood' };
+    if (spring) return { icon: '✿', greeting: '上午好', theme: 'blossom' };
+    return { icon: '☀', greeting: '上午好', theme: 'sunny' };
+  }
+  if (h < 14) {
+    if (winter) return { icon: '雪', greeting: '中午好', theme: 'snowmood' };
+    return { icon: '☀', greeting: '中午好', theme: 'sunny' };
+  }
+  if (winter) return { icon: '雪', greeting: '下午好', theme: 'snowmood' };
+  if (autumn) return { icon: '♧', greeting: '下午好', theme: 'leafmood' };
+  return { icon: '☁', greeting: '下午好', theme: 'cloud' };
+}
+
+/**
+ * 首页天气/节日标签点击特效的昼夜判定：6:00–18:59 白天太阳从卡片后升起，
+ * 19:00–次日 5:59 夜晚月亮升起且小车开车灯；17:00 起太阳带夕阳色。
+ * 只看本机时间，不联网、不读位置。
+ */
+function tapScene(nowTs) {
+  const now = typeof nowTs === 'number' && isFinite(nowTs) ? nowTs : Date.now();
+  const d = new Date(now);
+  if (isNaN(d.getTime())) return { night: false, dusk: false };
+  const h = d.getHours();
+  const night = h >= 19 || h < 6;
+  return { night, dusk: !night && h >= 17 };
+}
+
 const FESTIVAL_THEMES = {
   packet: { count: 18, texts: ['福', '¥', '福'], colors: ['#dc2626', '#b91c1c', '#ef4444'] },
   lantern: { count: 16, texts: ['灯', '福', '圆'], colors: ['#f97316', '#dc2626', '#f59e0b'] },
@@ -728,6 +774,8 @@ module.exports = {
   atlasGold,
   fireworkParticles,
   festivalEgg,
+  weatherMood,
+  tapScene,
   festivalParticles,
   parkingRecordCount,
   parkingMasterBadge,

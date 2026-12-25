@@ -13,7 +13,7 @@
   <view class="card">
     <view class="card-title">备份文件</view>
     <button class="btn-soft save-btn" bindtap="exportBackup">导出备份</button>
-    <view class="muted desc">备份文件包含停车记录的精确位置、车位备注、车辆信息、常用地点和停车费规则（不含照片和离场缴费码）。发送或分享备份前请确认接收方，不要发给陌生人。</view>
+    <view class="muted desc">备份文件包含停车记录的精确位置、车位备注、车辆信息、常用地点和常用停车场收费规则（不含照片和离场缴费码）。发送或分享备份前请确认接收方，不要发给陌生人。</view>
   </view>
 
   <view class="card">

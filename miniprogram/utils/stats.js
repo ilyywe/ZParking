@@ -2,8 +2,8 @@
  * 停车统计：基于本地历史记录计算。
  * 费用口径（不追溯）：已结束记录只认结束时落下的 feeSnapshot；
  * feeNotEstimated=true 或无费用快照的历史记录一律不补算，
- * 之后填/改全局费率都不会让旧历史冒出费用。
- * 进行中记录才按已锁定快照（无快照旧记录按已保存全局）实时估算。
+ * 旧历史不会被追溯补算。
+ * 进行中记录只按已锁定快照实时估算，无快照不估算。
  */
 const { calcFee, nullableNumber, parseTimestamp } = require('./time');
 const { chargingMinutes, idleFeeInfo } = require('./features');
@@ -52,9 +52,9 @@ function isEnded(r) {
 
 /**
  * 单条记录费用：免费=0；有费用快照=快照；已结束无快照/未估算=null（不追溯）；
- * 进行中按锁定快照估算（快照对象缺项不回退全局），无快照才回退已保存全局。
+ * 进行中只按锁定快照估算，缺项保持未设置，无快照不估算。
  */
-function recordFee(r, feeSettings) {
+function recordFee(r) {
   if (!r || typeof r !== 'object' || Array.isArray(r)) return null;
   const type = chargeTypeOf(r);
   if (type === 'free') return 0;
@@ -69,9 +69,7 @@ function recordFee(r, feeSettings) {
   const locked = snap && typeof snap === 'object' && !Array.isArray(snap);
   const effective = {};
   FEE_FIELDS.forEach((field) => {
-    const own = locked ? nullableNumber(snap[field], 100000) : null;
-    const global = feeSettings ? nullableNumber(feeSettings[field], 100000) : null;
-    effective[field] = locked ? own : global;
+    effective[field] = locked ? nullableNumber(snap[field], 100000) : null;
   });
   return calcFee(createdAt, Date.now(), effective).fee;
 }
@@ -90,7 +88,7 @@ function recordMinutes(r) {
  * 返回 { months: [{key,label,count,minutes,fee,hasFee}], topPlaces: [{name,count,fee,hasFee}] }
  * months 按时间倒序（最近月份在前）。时间无效的记录跳过。
  */
-function buildStats(historyRecords, feeSettings) {
+function buildStats(historyRecords) {
   const monthMap = new Map();
   const placeMap = new Map();
   const vehicleMap = new Map();
@@ -107,7 +105,7 @@ function buildStats(historyRecords, feeSettings) {
         count: 0, minutes: 0, fee: 0, hasFee: false, chargingCount: 0, chargingMinutes: 0, chargingFee: 0, idleFee: 0
       });
     }
-    const rawFee = recordFee(r, feeSettings);
+    const rawFee = recordFee(r);
     const fee = rawFee === null ? 0 : Math.max(0, rawFee || 0);
     const month = monthMap.get(key);
     month.count += 1;

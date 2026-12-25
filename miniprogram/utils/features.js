@@ -457,7 +457,6 @@ function buildBackup(data) {
     favorites: (Array.isArray(d.favorites) ? d.favorites : []).map((f) =>
       Object.assign({}, f, { payQrPhoto: '' })),
     places: Array.isArray(d.places) ? d.places : [],
-    feeSettings: d.feeSettings && typeof d.feeSettings === 'object' ? d.feeSettings : {},
     // 彩蛋庆祝/徽章状态与上次备份时间随备份同步，换机不丢徽章、备份提示不误报
     eggs: sanitizeEggsState(d.eggs),
     lastBackupAt: backupTimestamp(d.lastBackupAt)
@@ -648,11 +647,8 @@ function parseBackup(text) {
       address: str(p.address, 300)
     };
   }).filter(Boolean);
+  // 旧备份可能带 feeSettings（旧版费率字段，已下线）：兼容解析但忽略，不恢复旧规则
   const feeSettings = {};
-  const fsRule = feeRuleOf(obj.feeSettings);
-  ['freeMinutes', 'hourlyFee', 'capFee'].forEach((k) => {
-    if (fsRule[k] !== null) feeSettings[k] = fsRule[k];
-  });
   const exportedAt = typeof obj.exportedAt === 'string' &&
     !isNaN(Date.parse(obj.exportedAt)) ? obj.exportedAt : '';
   return {

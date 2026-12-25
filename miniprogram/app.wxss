@@ -371,9 +371,12 @@ button::after {
   border: 2rpx solid #f2cf7e;
   color: #854d0e;
   font-weight: 800;
+  align-items: center;
+  line-height: 1;
   box-shadow: 0 5rpx 16rpx rgba(234,179,8,0.18);
 }
 .egg-medal-mini {
+  flex: 0 0 34rpx;
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -394,6 +397,8 @@ button::after {
   border: 2rpx solid #fde68a;
   color: #fffbeb;
   font-weight: 800;
+  align-items: center;
+  line-height: 1;
   box-shadow: 0 6rpx 18rpx rgba(161,98,7,0.3);
 }
 .cross-year-badge {

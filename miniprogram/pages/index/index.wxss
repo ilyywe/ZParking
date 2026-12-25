@@ -28,9 +28,19 @@
   flex-direction: column;
   align-items: flex-end;
   gap: 10rpx;
-  flex: 0 1 auto;
+  flex: 0 0 auto;
   min-width: 0;
-  max-width: 44%;
+  max-width: 52%;
+  /* 与标题首行垂直居中对齐（标题行高约55rpx，标签高48rpx） */
+  margin-top: 4rpx;
+}
+
+/* 标签按内容收缩并靠右，不被拉成等宽长条挤压标题 */
+.status-tags .tag {
+  align-self: flex-end;
+  width: auto;
+  max-width: 100%;
+  flex: 0 0 auto;
 }
 
 .big-btn {
@@ -529,7 +539,7 @@
   border-radius: 999rpx;
   background: #ffffff;
   color: #3d5be0;
-  font-size: 24rpx;
+  font-size: 23rpx;
   font-weight: 800;
   line-height: 1.2;
   white-space: nowrap;
@@ -613,8 +623,9 @@
 }
 .festival-moon-halo { position: absolute; left: -34rpx; right: -34rpx; top: -34rpx; bottom: -34rpx; border: 2rpx solid rgba(253,230,138,0.36); border-radius: 50%; }
 @keyframes festival-moon-breathe { from { transform: scale(1); } to { transform: scale(1.045); } }
-.festival-tag { gap: 7rpx; min-height: 48rpx; padding: 5rpx 16rpx 5rpx 9rpx; font-weight: 800; }
-.festival-tag-icon { display: inline-flex; align-items: center; justify-content: center; width: 34rpx; height: 34rpx; border-radius: 50%; color: #ffffff; font-size: 21rpx; line-height: 1; }
+.festival-tag { gap: 7rpx; min-height: 48rpx; padding: 5rpx 16rpx 5rpx 9rpx; font-weight: 800; align-items: center; line-height: 1; }
+.festival-tag-icon { display: inline-flex; align-items: center; justify-content: center; flex: 0 0 34rpx; width: 34rpx; height: 34rpx; border-radius: 50%; color: #ffffff; font-size: 21rpx; line-height: 1; }
+.festival-tag-text { line-height: 1; white-space: nowrap; }
 .festival-lantern {
   display: flex;
   align-items: center;
@@ -713,6 +724,24 @@
 .festival-tag-confetti .festival-tag-icon, .festival-tag-star .festival-tag-icon, .festival-tag-balloon .festival-tag-icon { background: linear-gradient(145deg, #818cf8, #4f46e5); }
 .festival-tag-pumpkin { background: #fff7ed; border: 2rpx solid #fed7aa; color: #c2410c; }
 .festival-tag-pumpkin .festival-tag-icon { background: linear-gradient(145deg, #fb923c, #ea580c); }
+/* 平时天气感标签：与节日标签同形，配色更克制，不报真实天气 */
+.weather-tag { font-weight: 700; }
+.weather-tag-dawn { background: #fff7ed; border: 2rpx solid #fed7aa; color: #c2410c; }
+.weather-tag-dawn .festival-tag-icon { background: linear-gradient(145deg, #fbbf24, #f97316); }
+.weather-tag-sunny { background: #fffbeb; border: 2rpx solid #fde68a; color: #92400e; }
+.weather-tag-sunny .festival-tag-icon { background: linear-gradient(145deg, #facc15, #f59e0b); }
+.weather-tag-cloud { background: #f0f9ff; border: 2rpx solid #bae6fd; color: #0369a1; }
+.weather-tag-cloud .festival-tag-icon { background: linear-gradient(145deg, #7dd3fc, #38bdf8); }
+.weather-tag-sunset { background: #fff1f2; border: 2rpx solid #fecdd3; color: #be123c; }
+.weather-tag-sunset .festival-tag-icon { background: linear-gradient(145deg, #fb923c, #f43f5e); }
+.weather-tag-night { background: #eef2ff; border: 2rpx solid #c7d2fe; color: #3730a3; }
+.weather-tag-night .festival-tag-icon { background: linear-gradient(145deg, #6366f1, #312e81); color: #fde68a; }
+.weather-tag-snowmood { background: #f0f9ff; border: 2rpx solid #bae6fd; color: #075985; }
+.weather-tag-snowmood .festival-tag-icon { background: linear-gradient(145deg, #38bdf8, #0369a1); }
+.weather-tag-blossom { background: #fdf2f8; border: 2rpx solid #fbcfe8; color: #be185d; }
+.weather-tag-blossom .festival-tag-icon { background: linear-gradient(145deg, #f9a8d4, #ec4899); }
+.weather-tag-leafmood { background: #fff7ed; border: 2rpx solid #fed7aa; color: #9a3412; }
+.weather-tag-leafmood .festival-tag-icon { background: linear-gradient(145deg, #f59e0b, #ea580c); }
 .easy-spot-tip { display: flex; align-items: flex-start; gap: 12rpx; width: 100%; min-width: 0; box-sizing: border-box; background: #fff6e5; border: 2rpx solid #f3ddae; color: #8a5200; border-radius: 14rpx; padding: 16rpx 20rpx; font-size: 27rpx; line-height: 1.5; }
 .easy-spot-dot { flex: 0 0 auto; width: 12rpx; height: 12rpx; margin-top: 14rpx; border-radius: 50%; background: #e69a00; }
 .easy-spot-text { flex: 1 1 0; min-width: 0; word-break: break-word; }
@@ -737,3 +766,348 @@
 .storage-warning { background:#fff3e0; border:2rpx solid #f0c48c; color:#8a5a00; border-radius:14rpx; padding:18rpx 22rpx; font-size:26rpx; line-height:1.5; margin-bottom:20rpx; word-break:break-word; }
 .closing-form-tip { background:#fff6e5; border:2rpx solid #f3ddae; color:#8a5a00; border-radius:12rpx; padding:14rpx 18rpx; font-size:26rpx; line-height:1.5; margin-bottom:20rpx; word-break:break-word; }
 .quick-nav-more { color:#4f6df5; }
+
+/* ---- 点天气/节日标签特效：无背景无马路，实心小车入位 + 小太阳/小月亮升起（整层穿透点击，不挡操作） ---- */
+.status-card { position: relative; }
+.festival-tag:active { transform: scale(0.96); }
+.tap-scene {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 0;
+  bottom: -168rpx;
+  z-index: 40;
+  pointer-events: none;
+  background: transparent;
+  animation: tap-scene-life 4.6s ease both;
+}
+.tap-scene view, .tap-scene text { pointer-events: none; }
+@keyframes tap-scene-life {
+  0% { opacity: 0; }
+  6% { opacity: 1; }
+  88% { opacity: 1; }
+  100% { opacity: 0; }
+}
+/* 小太阳/小月亮从状态卡上沿后升起：裁剪框底边与卡片上沿齐平，升起前被卡片“挡住” */
+.tap-orb-clip {
+  position: absolute;
+  top: -64rpx;
+  right: 56rpx;
+  width: 84rpx;
+  height: 64rpx;
+  overflow: hidden;
+}
+.tap-orb {
+  position: absolute;
+  left: 50%;
+  bottom: -52rpx;
+  width: 48rpx;
+  height: 48rpx;
+  margin-left: -24rpx;
+  border-radius: 50%;
+  will-change: transform, opacity;
+  animation: tap-orb-rise 4.6s cubic-bezier(0.22,0.75,0.3,1) both;
+}
+@keyframes tap-orb-rise {
+  0% { transform: translateY(0); }
+  38% { transform: translateY(-56rpx); }
+  62% { transform: translateY(-60rpx); }
+  88% { transform: translateY(-60rpx); opacity: 1; }
+  100% { transform: translateY(-60rpx); opacity: 0; }
+}
+.tap-sun {
+  background: radial-gradient(circle at 38% 34%, #fff7cc 0%, #fde047 48%, #f59e0b 100%);
+  box-shadow: 0 0 20rpx rgba(245,158,11,0.5), 0 0 44rpx rgba(253,224,71,0.38);
+}
+.tap-scene-dusk .tap-sun {
+  background: radial-gradient(circle at 38% 34%, #ffedd5 0%, #fdba74 50%, #f43f5e 108%);
+  box-shadow: 0 0 20rpx rgba(244,63,94,0.42), 0 0 44rpx rgba(253,186,116,0.42);
+}
+.tap-moon {
+  background:
+    radial-gradient(circle at 64% 62%, rgba(217,180,84,0.5) 0 5rpx, rgba(217,180,84,0) 6rpx),
+    radial-gradient(circle at 36% 40%, rgba(217,180,84,0.45) 0 4rpx, rgba(217,180,84,0) 5rpx),
+    radial-gradient(circle at 40% 34%, #fffbeb 0%, #fde68a 58%, #fbbf24 100%);
+  box-shadow: 0 0 18rpx rgba(253,230,138,0.6), 0 0 42rpx rgba(253,230,138,0.3);
+}
+.tap-sun .tap-orb-core {
+  position: absolute;
+  left: -14rpx;
+  right: -14rpx;
+  top: -14rpx;
+  bottom: -14rpx;
+  border-radius: 50%;
+  background: repeating-conic-gradient(from 0deg, rgba(245,158,11,0.32) 0deg 7deg, rgba(245,158,11,0) 7deg 24deg);
+  -webkit-mask-image: radial-gradient(circle, rgba(0,0,0,0) 52%, #000000 54%, #000000 72%, rgba(0,0,0,0) 76%);
+  mask-image: radial-gradient(circle, rgba(0,0,0,0) 52%, #000000 54%, #000000 72%, rgba(0,0,0,0) 76%);
+  animation: tap-sun-rays 9s linear infinite;
+}
+@keyframes tap-sun-rays { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
+.tap-moon .tap-orb-core {
+  position: absolute;
+  left: -12rpx;
+  right: -12rpx;
+  top: -12rpx;
+  bottom: -12rpx;
+  border-radius: 50%;
+  background: radial-gradient(circle, rgba(253,230,138,0) 56%, rgba(253,230,138,0.26) 68%, rgba(253,230,138,0) 78%);
+  animation: festival-moon-breathe 2.2s ease-in-out infinite alternate;
+}
+/* 无背景舞台：透明、无边框无阴影，只承载小车与车位框，透出的是页面本身而非一块背景板 */
+.tap-stage {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 156rpx;
+  overflow: visible;
+  background: transparent;
+  border: none;
+  box-shadow: none;
+}
+/* 停车位：右侧蓝线框 + 小 P 牌（浅色页面上也看得清），小车最终停进框里 */
+.tap-spot { position: absolute; right: 26rpx; bottom: 0; width: 172rpx; height: 118rpx; }
+.tap-spot-line { position: absolute; bottom: 0; width: 7rpx; height: 40rpx; border-radius: 4rpx; background: #4f6df5; box-shadow: 0 2rpx 8rpx rgba(79,109,245,0.35); }
+.tap-spot-line-left { left: 0; }
+.tap-spot-line-right { right: 0; }
+.tap-spot-line::before {
+  content: '';
+  position: absolute;
+  bottom: 0;
+  width: 34rpx;
+  height: 7rpx;
+  border-radius: 4rpx;
+  background: #4f6df5;
+}
+.tap-spot-line-left::before { left: 0; }
+.tap-spot-line-right::before { right: 0; }
+.tap-spot-p {
+  position: absolute;
+  right: 4rpx;
+  top: 6rpx;
+  width: 34rpx;
+  height: 34rpx;
+  border-radius: 9rpx;
+  background: linear-gradient(145deg, #4f6df5, #3d5be0);
+  color: #ffffff;
+  font-size: 24rpx;
+  font-weight: 800;
+  line-height: 34rpx;
+  text-align: center;
+  box-shadow: 0 5rpx 14rpx rgba(61,91,224,0.38);
+  animation: tap-spot-glow 4.6s ease both;
+}
+.tap-spot-p::after {
+  content: '';
+  position: absolute;
+  left: 50%;
+  top: 34rpx;
+  width: 5rpx;
+  height: 36rpx;
+  margin-left: -3rpx;
+  border-radius: 3rpx;
+  background: #a5b4d4;
+}
+@keyframes tap-spot-glow {
+  0%, 74% { box-shadow: 0 5rpx 14rpx rgba(61,91,224,0.38); transform: scale(1); }
+  84% { box-shadow: 0 0 24rpx rgba(79,109,245,0.8); transform: scale(1.1); }
+  92%, 100% { box-shadow: 0 5rpx 16rpx rgba(61,91,224,0.5); transform: scale(1); }
+}
+.tap-car-wrap { position: absolute; left: 0; right: 0; bottom: 10rpx; height: 72rpx; }
+/* 小车全程 transform 驱动（不动画 left），避免逐帧布局抖动；终点正停进车位框 */
+.tap-car {
+  position: absolute;
+  bottom: 0;
+  left: calc(100% - 172rpx);
+  will-change: transform;
+  animation: tap-car-park 4.6s cubic-bezier(0.25,0.7,0.3,1) both;
+}
+/* 实心剪影垫底：整车轮廓不透明，透不过下面的界面；车窗/车身/车轮叠在它上面 */
+.tap-car-silhouette {
+  position: absolute;
+  left: 2rpx;
+  right: 0;
+  top: 24rpx;
+  bottom: 8rpx;
+  border: 3rpx solid #2f4bc4;
+  border-radius: 20rpx 26rpx 14rpx 14rpx;
+  background: linear-gradient(180deg, #6d8dff 0%, #4f6df5 52%, #3a56d6 100%);
+  box-shadow: inset 0 4rpx 0 rgba(255,255,255,0.5), inset 0 -8rpx 12rpx rgba(23,37,105,0.28), 0 10rpx 20rpx rgba(61,91,224,0.28);
+  box-sizing: border-box;
+}
+/* 车顶：描边 + 高光，轮廓干净利落 */
+.tap-car .egg-car-cabin {
+  border: 3rpx solid #2f4bc4;
+  border-bottom: none;
+  background: linear-gradient(160deg, #8fb0ff 0%, #5b7dff 48%, #425fd8 100%);
+  box-shadow: inset 0 4rpx 0 rgba(255,255,255,0.55), inset -6rpx 0 10rpx rgba(23,37,105,0.18);
+  box-sizing: border-box;
+}
+.tap-car .egg-car-window {
+  border: 2rpx solid rgba(47,75,196,0.55);
+  background: linear-gradient(155deg, #f0f9ff 0%, #bae6fd 45%, #7dd3fc 100%);
+  box-shadow: inset 0 3rpx 0 rgba(255,255,255,0.85);
+  box-sizing: border-box;
+}
+.tap-car-pillar {
+  position: absolute;
+  left: 50%;
+  top: 5rpx;
+  width: 5rpx;
+  height: 23rpx;
+  margin-left: -3rpx;
+  border-radius: 3rpx;
+  background: #3a56d6;
+}
+/* 后视镜 */
+.tap-car-mirror {
+  position: absolute;
+  right: 24rpx;
+  top: 24rpx;
+  z-index: 2;
+  width: 14rpx;
+  height: 10rpx;
+  border: 2rpx solid #2f4bc4;
+  border-radius: 5rpx 7rpx 7rpx 5rpx;
+  background: linear-gradient(160deg, #dbeafe, #93c5fd);
+  box-shadow: 0 2rpx 5rpx rgba(23,37,105,0.3);
+  box-sizing: border-box;
+}
+/* 车身：描边、腰线高光、底部暗影，层次分明 */
+.tap-car .egg-car-body {
+  border: 3rpx solid #2f4bc4;
+  background: linear-gradient(180deg, #7c9cff 0%, #4f6df5 46%, #3a56d6 100%);
+  box-shadow: inset 0 4rpx 0 rgba(255,255,255,0.55), inset 0 -9rpx 12rpx rgba(23,37,105,0.3);
+  box-sizing: border-box;
+}
+.tap-car .egg-car-body::before {
+  content: '';
+  position: absolute;
+  left: 10rpx;
+  right: 22rpx;
+  top: 7rpx;
+  height: 4rpx;
+  border-radius: 999rpx;
+  background: linear-gradient(90deg, rgba(255,255,255,0), rgba(255,255,255,0.75), rgba(255,255,255,0));
+}
+.tap-car .egg-car-door {
+  border: 2rpx solid rgba(23,37,105,0.4);
+  border-radius: 7rpx 7rpx 5rpx 5rpx;
+  box-shadow: inset 0 2rpx 0 rgba(255,255,255,0.25);
+}
+.tap-car-handle {
+  position: absolute;
+  left: 62rpx;
+  top: 8rpx;
+  width: 13rpx;
+  height: 4rpx;
+  border-radius: 999rpx;
+  background: #dbeafe;
+  box-shadow: 0 1rpx 2rpx rgba(23,37,105,0.45);
+}
+.tap-car-taillight {
+  position: absolute;
+  left: 4rpx;
+  top: 9rpx;
+  width: 9rpx;
+  height: 9rpx;
+  border-radius: 4rpx 7rpx 7rpx 4rpx;
+  background: linear-gradient(160deg, #fca5a5, #ef4444);
+  box-shadow: 0 0 8rpx rgba(239,68,68,0.55);
+}
+.tap-car .egg-car-light {
+  border: 2rpx solid rgba(180,83,9,0.35);
+  box-sizing: border-box;
+}
+.tap-car-skirt {
+  position: absolute;
+  left: 34rpx;
+  right: 36rpx;
+  bottom: 1rpx;
+  height: 6rpx;
+  border-radius: 999rpx;
+  background: rgba(23,37,105,0.38);
+}
+/* 车轮：深色实心 + 银色轮毂描边，转动看得清 */
+.tap-car .egg-car-wheel {
+  border: 3rpx solid #0f172a;
+  background: radial-gradient(circle, #f8fafc 0 20%, #94a3b8 21% 34%, #334155 35% 62%, #111827 63% 100%);
+  box-shadow: 0 4rpx 8rpx rgba(15,23,42,0.35), inset 0 2rpx 0 rgba(255,255,255,0.35);
+}
+.tap-car .egg-car-hub { background: #e2e8f0; box-shadow: 0 0 0 2rpx rgba(100,116,139,0.7); }
+.tap-car::before {
+  content: '';
+  position: absolute;
+  left: 6rpx;
+  right: 0;
+  bottom: -6rpx;
+  height: 13rpx;
+  border-radius: 50%;
+  background: radial-gradient(ellipse at center, rgba(15,23,42,0.3), rgba(15,23,42,0) 70%);
+}
+@keyframes tap-car-park {
+  0% { transform: translate3d(-640rpx,0,0) rotate(0deg); }
+  26% { transform: translate3d(-392rpx,-2rpx,0) rotate(-0.5deg); }
+  46% { transform: translate3d(-238rpx,1rpx,0) rotate(0.35deg); }
+  62% { transform: translate3d(-66rpx,0,0) rotate(0deg); }
+  74% { transform: translate3d(-4rpx,0,0) rotate(0deg); }
+  80% { transform: translate3d(0,2rpx,0) rotate(0.4deg); }
+  86%, 100% { transform: translate3d(0,0,0) rotate(0deg); }
+}
+.tap-car .egg-car-wheel { animation: egg-wheel-spin 0.46s linear 8; }
+/* 白天不开灯，夜晚车灯亮起带光束 */
+.tap-scene-day .tap-car .egg-car-beam { opacity: 0; }
+.tap-scene-day .tap-car .egg-car-light { background: #fef3c7; box-shadow: none; }
+.tap-scene-night .tap-car .egg-car-beam {
+  opacity: 1;
+  right: -78rpx;
+  width: 86rpx;
+  height: 26rpx;
+  background: linear-gradient(90deg, rgba(253,230,138,0.85), rgba(253,230,138,0));
+  animation: tap-beam-on 4.6s ease both;
+}
+.tap-scene-night .tap-car .egg-car-light { background: #fff7cc; box-shadow: 0 0 18rpx rgba(253,230,138,1), 0 0 34rpx rgba(253,230,138,0.8); }
+@keyframes tap-beam-on {
+  0%, 8% { opacity: 0; }
+  14% { opacity: 1; }
+  20% { opacity: 0.55; }
+  26%, 100% { opacity: 1; }
+}
+/* 气泡以小车中心（118rpx 宽的正中）为轴居中，尾巴指向车顶正中，不随文字宽度漂移 */
+.tap-parked-bubble {
+  position: absolute;
+  left: 50%;
+  top: -50rpx;
+  z-index: 3;
+  padding: 6rpx 14rpx;
+  border-radius: 999rpx;
+  background: #ffffff;
+  color: #047857;
+  font-size: 23rpx;
+  font-weight: 800;
+  line-height: 1.2;
+  white-space: nowrap;
+  box-shadow: 0 8rpx 20rpx rgba(31,39,51,0.2);
+  opacity: 0;
+  transform: translateX(-50%);
+  transform-origin: center bottom;
+  will-change: transform, opacity;
+  animation: tap-parked-pop 4.6s ease both;
+}
+.tap-parked-bubble::after {
+  content: '';
+  position: absolute;
+  left: 50%;
+  bottom: -8rpx;
+  width: 16rpx;
+  height: 16rpx;
+  margin-left: -8rpx;
+  background: #ffffff;
+  transform: rotate(45deg);
+}
+/* 每一帧都带 translateX(-50%)，弹出缩放全程保持与小车中心对齐 */
+@keyframes tap-parked-pop {
+  0%, 76% { opacity: 0; transform: translateX(-50%) translateY(10rpx) scale(0.7); }
+  84% { opacity: 1; transform: translateX(-50%) translateY(0) scale(1.06); }
+  89%, 100% { opacity: 1; transform: translateX(-50%) translateY(0) scale(1); }
+}

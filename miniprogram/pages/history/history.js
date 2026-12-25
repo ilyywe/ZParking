@@ -17,18 +17,18 @@ function isAnnotatedPhoto(record, photoPath) {
   return Array.isArray(record && record.annotatedPhotos) && record.annotatedPhotos.indexOf(photoPath) >= 0;
 }
 
-function decorate(r, feeSettings) {
+function decorate(r) {
   const hasLocation = geo.isValidLocation(r.latitude, r.longitude);
   const ended = r.status === 'ended';
   const chargeType = store.effectiveChargeType(r);
   // 费用口径与统计页统一（utils/stats.recordFee）：免费按 ¥0 已估，
-  // 收费有快照用快照、无快照按规则估算，未填每小时/未选收费类型为未估算。
+  // 收费只按保存时锁定的费率快照估算，无快照、未填每小时或未选收费类型为未估算。
   // 正在停车尚未结束，按当前时刻实时估算（口径同找车页）。
   let feeValue = null;
   if (ended) {
-    feeValue = recordFee(r, feeSettings);
+    feeValue = recordFee(r);
   } else if (chargeType === 'paid') {
-    feeValue = calcFee(r.createdAt, Date.now(), store.resolveFeeSettings(r, feeSettings)).fee;
+    feeValue = calcFee(r.createdAt, Date.now(), store.resolveFeeSettings(r)).fee;
   }
   const feeEstimated = feeValue !== null && feeValue !== undefined;
   const hasDurationSnapshot = r.durationMinutesSnapshot !== null && r.durationMinutesSnapshot !== undefined && r.durationMinutesSnapshot !== '' && isFinite(Number(r.durationMinutesSnapshot)) && Number(r.durationMinutesSnapshot) >= 0;
@@ -87,12 +87,11 @@ Page({
   refresh() {
     const showPremiumFeatures = config.SHOW_PREMIUM_FEATURES;
     const premium = showPremiumFeatures && store.isPremium();
-    const feeSettings = store.getFeeSettings();
     const allRecords = premium
-      ? store.getHistoryRecords().map((r) => decorate(r, feeSettings))
+      ? store.getHistoryRecords().map((r) => decorate(r))
       : [];
     // 未结束的当前停车也显示在历史页顶部，结束前一直可见；搜索同时覆盖正在停车
-    const activeRecords = store.getActiveRecords().map((r) => decorate(r, feeSettings));
+    const activeRecords = store.getActiveRecords().map((r) => decorate(r));
     const keyword = (allRecords.length || activeRecords.length) ? this.data.keyword : '';
     const filteredRecords = filterHistory(allRecords, keyword);
     const totalPages = Math.max(1, Math.ceil(filteredRecords.length / PAGE_SIZE));

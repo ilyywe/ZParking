@@ -49,10 +49,10 @@ function photoItemsOf(photos, annotatedPhotos) {
   return (photos || []).map((photo) => ({ path: photo, annotated: isAnnotatedPhoto(annotatedPhotos, photo) }));
 }
 
-function decorate(r, premium, feeSettings, favorites) {
+function decorate(r, premium, favorites) {
   const hasLocation = geo.isValidLocation(r.latitude, r.longitude);
-  // 绑定常用停车场费率的记录按保存时锁定的快照算，未绑定用已填写的全局规则，没填不估算
-  const effective = store.resolveFeeSettings(r, feeSettings);
+  // 只按保存时锁定的费率快照估算，没绑规则不估算
+  const effective = store.resolveFeeSettings(r);
   const fee = calcFee(r.createdAt, Date.now(), effective);
   const free = freeTimeStatus(r.createdAt, Date.now(), effective.freeMinutes);
   const chargeType = store.effectiveChargeType(r);
@@ -85,8 +85,7 @@ function decorate(r, premium, feeSettings, favorites) {
   });
 }
 
-// 表单费率只带出该停车场/记录自己的规则，留空项保存时才回退全局规则，
-// 避免把全局费率填进表单后被误当成停车场专属费率收藏回去。
+// 表单费率只带出该停车场/记录自己的规则。
 function feeFormFromRule(rule) {
   const own = store.normalizeFeeRule(rule);
   return {
@@ -264,6 +263,8 @@ Page({
     parkingMaster: false,
     festival: null,
     festivalParticles: [],
+    weatherMood: null,
+    tapScene: null,
     carHonking: false
     // 定位提示不存状态：详情/表单按当前定位三态（无定位/精度差/正常）互斥派生，
     // 定位失败只弹一次窗，不再叠加横幅，避免重复与过期误报。
@@ -280,10 +281,12 @@ Page({
   _vehicleConflictConfirmedKey: '',
   _eggTimer: null,
   _honkTimer: null,
+  _tapSceneTimer: null,
   _suppressEggDismissUntil: 0,
 
   onLoad() {
     this._dataEpoch = store.getDataEpoch();
+    this._coldStart = true;
     this.refresh();
   },
 
@@ -302,7 +305,9 @@ Page({
       this.validateFormReferences();
     }
     this._dataEpoch = epoch;
-    this.refresh();
+    // 冷启动 onLoad 刚刷新过，紧接着的首次 onShow 不再重复全量刷新+重绘地图
+    if (this._coldStart) this._coldStart = false;
+    else this.refresh();
     this.startTimer();
   },
 
@@ -357,6 +362,7 @@ Page({
   onHide() {
     this.stopTimer();
     this.clearEggTimer();
+    this.clearTapScene();
     if (this._honkTimer) { clearTimeout(this._honkTimer); this._honkTimer = null; }
     if (this.data.eggBanner || this.data.carHonking) this.setData({ eggBanner: null, eggClosing: false, fireworksVisible: false, carHonking: false });
   },
@@ -364,6 +370,30 @@ Page({
   onUnload() {
     this.stopTimer();
     this.clearEggTimer();
+    this.clearTapScene();
+  },
+
+  clearTapScene() {
+    if (this._tapSceneTimer) { clearTimeout(this._tapSceneTimer); this._tapSceneTimer = null; }
+    if (this.data.tapScene) this.setData({ tapScene: null });
+  },
+
+  /**
+   * 点天气/节日小标签：无背景实心小车驶入停车位 + 小太阳/小月亮从状态卡后升起，约 4.6 秒自动消失。
+   * 动画层 pointer-events:none 全程穿透点击，不挡任何操作；连点从头重播。
+   */
+  playTapScene() {
+    if (this._tapSceneTimer) { clearTimeout(this._tapSceneTimer); this._tapSceneTimer = null; }
+    const base = eggs.tapScene();
+    const scene = { night: base.night, dusk: base.dusk };
+    // 先卸载再挂载，保证连点时 CSS 动画从头播放
+    this.setData({ tapScene: null }, () => {
+      this.setData({ tapScene: scene });
+      this._tapSceneTimer = setTimeout(() => {
+        this._tapSceneTimer = null;
+        this.setData({ tapScene: null });
+      }, 4650);
+    });
   },
 
   clearEggTimer() {
@@ -432,14 +462,13 @@ Page({
     const patch = extra || {};
     const showPremiumFeatures = config.SHOW_PREMIUM_FEATURES;
     const premium = showPremiumFeatures && store.isPremium();
-    const feeSettings = store.getFeeSettings();
     const favorites = store.getFavorites();
     const allPlaces = store.getPlaces().filter((p) => geo.isValidLocation(p.latitude, p.longitude));
     const allNavFavorites = favorites.filter((f) => geo.isValidLocation(f.latitude, f.longitude));
     // 快捷导航 chip 上限：每组最多 6 个，其余收进「+N 更多」去管理页，避免首页被 chip 淹没
     const places = allPlaces.slice(0, 6);
     const navFavorites = allNavFavorites.slice(0, 6);
-    const activeRecords = store.getActiveRecords().map((r) => decorate(r, premium, feeSettings, favorites));
+    const activeRecords = store.getActiveRecords().map((r) => decorate(r, premium, favorites));
     let selectedId = patch.selectedId !== undefined ? patch.selectedId : this.data.selectedId;
     if (!activeRecords.some((r) => r.id === selectedId)) {
       selectedId = activeRecords.length ? activeRecords[0].id : '';
@@ -492,6 +521,8 @@ Page({
       parkingMaster: eggs.parkingMasterBadge(allRecords),
       festival,
       festivalParticles: festival ? eggs.festivalParticles(festival.theme) : [],
+      // 无节日时同一位置显示天气感小图标，节日当天节日标签优先
+      weatherMood: festival ? null : eggs.weatherMood(),
       floorQuickChips: quickChips.floorQuickChips,
       areaQuickChips: quickChips.areaQuickChips
     }), () => { if (!this.data.formVisible) renderChinaCanvas(this, '#provinceCanvasMini', provinceAtlas.litNames, false); });
@@ -1471,7 +1502,7 @@ Page({
     const chargeType = this.data.formChargeType || '';
     const parsedFee = chargeType === 'paid' ? parseFormFee(this.data.formFee) : null;
     if (chargeType === 'paid' && !parsedFee) {
-      wx.showToast({ title: '停车费规则请填数字，留空用已填的全局规则', icon: 'none' });
+      wx.showToast({ title: '停车费规则请填数字，留空不估算', icon: 'none' });
       return;
     }
     let chargingStartedAt = null;
@@ -1588,7 +1619,7 @@ Page({
       vehicleColor: ''
     });
     // 绑定停车费规则：选中/自动识别的常用停车场优先，手动填写同名也匹配；
-    // 保存时锁定费率快照，之后改规则不影响这条记录。无绑定则走设置页全局规则。
+    // 保存时锁定费率快照，之后改规则不影响这条记录。
     const favorites = store.getFavorites();
     // 绑定优先级：formFavoriteId > 停车场名 > 定位名（改名时 id 已在输入时清除）
     let boundFavorite = this.data.formFavoriteId
@@ -1598,13 +1629,13 @@ Page({
     // 绑定停车场消失时保留记录原关门快照，不悄悄清掉提醒
     record.closingTime = boundFavorite ? (boundFavorite.closingTime || '') : ((existing && existing.closingTime) || '');
     if (chargeType === 'paid') {
-      // 保存规则快照：表单填写优先，缺项回退常用停车场规则，再回退已保存全局规则；都没填不估算
+      // 保存规则快照：表单填写优先，缺项用常用停车场规则；都没填不估算
       const favRule = boundFavorite ? store.normalizeFeeRule(boundFavorite.feeRule) : { freeMinutes: null, hourlyFee: null, capFee: null };
       const merged = {};
       ['freeMinutes', 'hourlyFee', 'capFee'].forEach((k) => {
         merged[k] = parsedFee[k] !== null ? parsedFee[k] : favRule[k];
       });
-      record.feeRuleSnapshot = store.makeFeeRuleSnapshot(merged, store.getFeeSettings(), boundFavorite);
+      record.feeRuleSnapshot = store.makeFeeRuleSnapshot(merged, boundFavorite);
     } else {
       record.feeRuleSnapshot = null;
     }

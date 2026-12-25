@@ -73,12 +73,18 @@ let provinceCache = null;
 let southSeaCache = null;
 function getProvinces() {
   if (!provinceCache) {
-    provinceCache = PROVINCES.map((p) => ({
-      name: p[0],
-      labelLon: p[1],
-      labelLat: p[2],
-      rings: p[3].split(';').filter(Boolean).map((r) => decodeRing(r, 100))
-    }));
+    // 解码 + 投影只做一次并缓存，后续绘制直接用投影坐标，不再逐点算三角函数
+    provinceCache = PROVINCES.map((p) => {
+      const rings = p[3].split(';').filter(Boolean).map((r) => decodeRing(r, 100));
+      return {
+        name: p[0],
+        labelLon: p[1],
+        labelLat: p[2],
+        labelXY: project(p[1], p[2]),
+        rings,
+        ringsXY: rings.map((ring) => ring.map((pt) => project(pt[0], pt[1])))
+      };
+    });
   }
   return provinceCache;
 }
@@ -107,8 +113,7 @@ let boundsCache = null;
 function getBounds() {
   if (boundsCache) return boundsCache;
   let minX = Infinity; let maxX = -Infinity; let minY = Infinity; let maxY = -Infinity;
-  getProvinces().forEach((p) => p.rings.forEach((ring) => ring.forEach((pt) => {
-    const xy = project(pt[0], pt[1]);
+  getProvinces().forEach((p) => p.ringsXY.forEach((ring) => ring.forEach((xy) => {
     if (xy[0] < minX) minX = xy[0];
     if (xy[0] > maxX) maxX = xy[0];
     if (xy[1] < minY) minY = xy[1];
@@ -132,10 +137,9 @@ function roundRectPath(ctx, x, y, w, h, r) {
   ctx.closePath();
 }
 
-function traceRing(ctx, ring, px, py) {
+function traceRing(ctx, ringXY, px, py) {
   ctx.beginPath();
-  ring.forEach((pt, i) => {
-    const xy = project(pt[0], pt[1]);
+  ringXY.forEach((xy, i) => {
     if (i === 0) ctx.moveTo(px(xy[0]), py(xy[1]));
     else ctx.lineTo(px(xy[0]), py(xy[1]));
   });
@@ -186,7 +190,7 @@ function drawChinaMap(ctx, width, height, litNames, options) {
   // 未点亮省份：浅灰蓝交替填充，白色细描边分隔省界
   provinces.forEach((p, index) => {
     if (lit[p.name]) return;
-    p.rings.forEach((ring) => {
+    p.ringsXY.forEach((ring) => {
       traceRing(ctx, ring, px, py);
       ctx.fillStyle = DIM_SHADES[index % DIM_SHADES.length];
       ctx.fill();
@@ -202,7 +206,7 @@ function drawChinaMap(ctx, width, height, litNames, options) {
   litGradient.addColorStop(1, COLORS.litBottom);
   provinces.forEach((p) => {
     if (!lit[p.name]) return;
-    p.rings.forEach((ring) => {
+    p.ringsXY.forEach((ring) => {
       traceRing(ctx, ring, px, py);
       ctx.save();
       ctx.shadowColor = 'rgba(99,102,241,' + (0.28 + 0.3 * Math.sin(progress * Math.PI)).toFixed(3) + ')';
@@ -264,7 +268,7 @@ function drawChinaMap(ctx, width, height, litNames, options) {
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     provinces.forEach((p) => {
-      const xy = project(p.labelLon, p.labelLat);
+      const xy = p.labelXY;
       const off = LABEL_OFFSET[p.name] || [0, 0];
       const scaleOff = Math.max(0.65, width / 650);
       const lx = px(xy[0]) + off[0] * scaleOff;
@@ -321,11 +325,15 @@ function renderChinaCanvas(page, selector, litNames, labels) {
       ctx.clearRect(0, 0, res[0].width, res[0].height);
       drawChinaMap(ctx, res[0].width, res[0].height, litNames, { labels: !!labels, progress });
     };
-    // 点亮集合变了才播一次渐亮动效，30 秒定时刷新不重复闪
-    const key = selector + '|' + (Array.isArray(litNames) ? litNames.join(',') : '');
+    // 首次绘制直接绘满（冷启动不播渐亮，避免地图慢半拍出现）；
+    // 之后点亮集合变了才播一次渐亮；同一 canvas 同状态不重绘（30 秒刷新零开销）
+    const key = selector + '|' + res[0].width + 'x' + res[0].height + '|' + (labels ? '1' : '0') + '|' + (Array.isArray(litNames) ? litNames.join(',') : '');
     const seenKey = '_atlasAnim_' + selector.replace(/[^a-zA-Z0-9]/g, '');
-    if (!litNames || !litNames.length || page[seenKey] === key) { page[seenKey] = key; draw(1); return; }
+    const prevKey = page[seenKey];
+    if (prevKey === key && page[seenKey + '_node'] === canvas) return;
     page[seenKey] = key;
+    page[seenKey + '_node'] = canvas;
+    if (!prevKey || !litNames || !litNames.length) { draw(1); return; }
     const start = Date.now();
     const frame = () => {
       const t = Math.min(1, (Date.now() - start) / 650);

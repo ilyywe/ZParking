@@ -2,18 +2,8 @@ const store = require('../../utils/store');
 const photosUtil = require('../../utils/photos');
 const { buildBackup, parseBackup, BACKUP_LIMITS } = require('../../utils/features');
 const eggs = require('../../utils/eggs');
-const { formatDateTime, formatMoney } = require('../../utils/time');
+const { formatDateTime } = require('../../utils/time');
 const { ensurePrivacyAuthorize, classifyError } = require('../../utils/privacy');
-
-/** 全局规则摘要：0 是已设置的值（如封顶填 0 = 不封顶），不能当作未填。 */
-function feeSummary(fee) {
-  const f = fee || {};
-  const parts = [];
-  if (f.freeMinutes != null) parts.push('免费时长 ' + f.freeMinutes + ' 分钟');
-  if (f.hourlyFee != null) parts.push('每小时 ' + formatMoney(f.hourlyFee));
-  if (f.capFee != null) parts.push(f.capFee > 0 ? '单次总封顶 ' + formatMoney(f.capFee) : '封顶填 0（不封顶）');
-  return parts.length ? parts.join('、') : '未设置';
-}
 
 function countsOf(records, vehicles, favorites, places) {
   const list = records || [];
@@ -76,9 +66,7 @@ Page({
     const vehicles = store.getVehicles();
     const favorites = store.getFavorites();
     const places = store.getPlaces();
-    const feeSettings = store.getSavedFeeSettings();
-    const isEmpty = !records.length && !vehicles.length && !favorites.length && !places.length &&
-      !Object.keys(feeSettings).length;
+    const isEmpty = !records.length && !vehicles.length && !favorites.length && !places.length;
     if (isEmpty) {
       wx.showModal({
         title: '还没有可备份的数据',
@@ -98,7 +86,7 @@ Page({
     }
     this._exportBusy = true;
     const backup = buildBackup({
-      records, vehicles, favorites, places, feeSettings,
+      records, vehicles, favorites, places,
       eggs: eggs.exportState(),
       lastBackupAt: store.getLastBackupAt() || null
     });
@@ -234,7 +222,7 @@ Page({
       });
   },
 
-  /** 校验备份并弹出确认：备份时间、当前 vs 备份数量、费率覆盖、空备份强警告。 */
+  /** 校验备份并弹出确认：备份时间、当前 vs 备份数量、整体覆盖说明、空备份强警告。 */
   confirmImport(text, sourceLabel) {
     const result = parseBackup(text);
     if (!result.ok) {
@@ -249,9 +237,6 @@ Page({
       ? formatDateTime(exportedTs)
       : '备份未记录导出时间（请确认这是你自己导出的备份）';
     const isEmptyBackup = backupCounts.total === 0 && backupCounts.vehicles === 0 && backupCounts.favorites === 0 && backupCounts.places === 0;
-    const currentFee = store.getSavedFeeSettings();
-    const backupFee = d.feeSettings || {};
-    const backupFeeEmpty = backupFee.freeMinutes == null && backupFee.hourlyFee == null && backupFee.capFee == null;
     const lines = [];
     if (isEmptyBackup) {
       lines.push('⚠️ 这是一份空备份：0 条记录、0 辆车、0 个常用停车场、0 个常用地点。导入后当前全部数据将被清空，且无法恢复！如果这不是你想要的，请点取消。');
@@ -261,10 +246,6 @@ Page({
     lines.push('当前数据：' + countsText(currentCounts));
     lines.push('备份数据：' + countsText(backupCounts));
     lines.push('导入将用备份整体覆盖当前数据（不是合并），当前多出的记录、车辆、常用停车场和常用地点会被删除。');
-    lines.push('全局停车费规则也会被覆盖：当前（' + feeSummary(currentFee) + '）→ 备份（' + feeSummary(backupFee) + '）。' +
-      (backupFeeEmpty
-        ? '备份里没有全局规则，导入后当前全局规则将被清空。'
-        : '备份里没填的规则项导入后变为空，不保留当前值。'));
     if (result.dropped) lines.push('备份中有 ' + result.dropped + ' 条无效数据将被跳过。');
     lines.push('照片和离场缴费码不在备份内，导入后记录不带照片、常用停车场不带缴费码，原有图片文件会被删除。');
     if (d.eggs) lines.push('彩蛋徽章状态会随备份一起恢复。');
@@ -286,7 +267,6 @@ Page({
     const old = {
       records: store.loadRecords(), vehicles: store.getVehicles(),
       favorites: store.getFavorites(), places: store.getPlaces(),
-      feeSettings: store.getSavedFeeSettings(),
       eggs: eggs.exportState(), lastBackupAt: store.getLastBackupAt()
     };
     let importError = null;
@@ -296,7 +276,7 @@ Page({
       store.saveVehicles(d.vehicles, { force: true });
       store.saveFavorites(d.favorites, { force: true });
       store.savePlaces(d.places || [], { force: true });
-      store.saveFeeSettings(d.feeSettings || {}, { force: true });
+      // 旧备份的旧版费率字段已下线，导入时忽略，不写入
       if (d.eggs) eggs.importState(d.eggs);
       if (d.lastBackupAt) store.setLastBackupAt(d.lastBackupAt);
       // 写后回读核对数量，防止只写入一部分却误报成功
@@ -317,7 +297,6 @@ Page({
         ['车辆', () => store.saveVehicles(old.vehicles, { force: true, silent: true })],
         ['常用停车场', () => store.saveFavorites(old.favorites, { force: true, silent: true })],
         ['常用地点', () => store.savePlaces(old.places, { force: true, silent: true })],
-        ['全局停车费规则', () => store.saveFeeSettings(old.feeSettings, { force: true, silent: true })],
         ['彩蛋状态', () => { if (!eggs.importState(old.eggs)) throw new Error('eggs rollback'); }],
         ['备份时间', () => store.setLastBackupAt(old.lastBackupAt)]
       ];

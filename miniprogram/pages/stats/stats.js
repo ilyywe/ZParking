@@ -29,7 +29,7 @@ function atlasDateRange(firstAt, lastAt) {
 
 /**
  * 费用口径与历史页统一（utils/stats.recordFee）：
- * 免费停车按 ¥0 计入已估；收费有费用快照用快照、无快照按规则估算；
+ * 免费停车按 ¥0 计入已估；收费有费用快照用快照，进行中只按锁定费率快照估算、无快照不估算；
  * 未填每小时费用或未选择收费类型的记为未估算，不计入费用合计，并明确标注次数。
  */
 Page({
@@ -73,8 +73,7 @@ Page({
     const allRecords = history.concat(store.getActiveRecords());
     const atlas = buildAtlas(allRecords, store.getFavorites());
     const provinceAtlas = buildProvinceAtlas(allRecords);
-    const feeSettings = store.getFeeSettings();
-    const stats = buildStats(history, feeSettings);
+    const stats = buildStats(history);
     const heatmap = buildHeatmap(allRecords);
 
     // buildStats 只给合计，这里按同一 recordFee 口径补已估/未估次数
@@ -87,7 +86,7 @@ Page({
       // 与 buildStats 同口径：时间无效的记录不计入任何统计，避免总数与按月合计对不上
       if (!monthKey(ts)) return;
       countedCount += 1;
-      const estimated = recordFee(r, feeSettings) !== null;
+      const estimated = recordFee(r) !== null;
       if (estimated) estimatedCount += 1;
       const mk = monthKey(ts);
       if (!monthCounts[mk]) monthCounts[mk] = { estimated: 0, unestimated: 0 };
