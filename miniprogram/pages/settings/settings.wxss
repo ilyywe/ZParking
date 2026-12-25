@@ -11,7 +11,17 @@
 
 .save-btn {
   width: 100%;
-  margin-top: 8rpx;
+  max-width: none;
+  margin: 8rpx 0 0;
+  white-space: nowrap;
+  word-break: keep-all;
+}
+.garage-btn {
+  min-height: 88rpx;
+  margin-top: 18rpx;
+  border-radius: 16rpx;
+  font-size: 30rpx;
+  font-weight: 600;
 }
 
 .data-row {
