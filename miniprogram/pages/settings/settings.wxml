@@ -40,10 +40,13 @@
     <button class="list-row share-row" open-type="share">
       <view class="share-row-inner"><text>分享给朋友</text><text class="list-arrow">›</text></view>
     </button>
+    <button class="list-row feedback-btn-row" open-type="feedback">
+      <view class="feedback-btn-inner"><text>意见反馈</text><text class="list-arrow">›</text></view>
+    </button>
     <view class="list-row feedback-row">
-      <text>意见反馈</text>
+      <text>反馈邮箱</text>
       <text class="feedback-email" selectable="{{true}}">770957815@qq.com</text>
     </view>
-    <view class="feedback-tip">长按复制邮箱，发邮件反馈问题或建议。</view>
+    <view class="feedback-tip">点「意见反馈」可直接在微信里反馈；也可长按复制邮箱，发邮件反馈问题或建议。</view>
   </view>
 </view>

@@ -211,7 +211,12 @@ Page({
   },
   /**
    * 一键分享图鉴：Canvas 生成省份地图海报（只含点亮省份与数量，
-   * 不含精确位置/车牌），用系统分享图片菜单发给朋友；
+   * 不含精确位置/车牌），临时图片路径传给系统分享图片菜单，
+   * 发好友/朋友圈/收藏/下载都在微信自带菜单里；
+   * needShowEntrance 显式 true 带小程序入口（基础库 3.8.2 起默认 true，
+   * 更早版本默认 false，显式写明各版本一致；入口仅部分类目可用，
+   * 不支持时微信自动不带入口），entrancePath 指定回首页，
+   * 新用户点入口直接到记录停车页而不是空的统计页。
    * 不调用保存到相册接口，无需新增相册写入隐私声明。
    * 老微信不支持分享图片菜单时降级为全屏预览（长按可转发）。
    */
@@ -320,11 +325,25 @@ Page({
           done();
           const path = out.tempFilePath;
           if (typeof wx.showShareImageMenu === 'function') {
+            const previewFallback = () => wx.previewImage({ current: path, urls: [path] });
             wx.showShareImageMenu({
               path,
+              needShowEntrance: true,
+              entrancePath: '/pages/index/index',
               fail: (err) => {
                 if (String((err && err.errMsg) || '').indexOf('cancel') >= 0) return;
-                wx.previewImage({ current: path, urls: [path] });
+                // 入口参数在个别类目/旧基础库上若被拒，退一步不带入口再调一次菜单，
+                // 仍失败才降级全屏预览，绝不让点分享没反应
+                try {
+                  wx.showShareImageMenu({
+                    path,
+                    needShowEntrance: false,
+                    fail: (err2) => {
+                      if (String((err2 && err2.errMsg) || '').indexOf('cancel') >= 0) return;
+                      previewFallback();
+                    }
+                  });
+                } catch (e3) { previewFallback(); }
               }
             });
           } else {

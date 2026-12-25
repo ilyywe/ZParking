@@ -1,5 +1,6 @@
 const store = require('./utils/store');
 const photosUtil = require('./utils/photos');
+const updateUtil = require('./utils/update');
 
 App({
   onLaunch() {
@@ -19,6 +20,8 @@ App({
         photosUtil.cleanupOrphanPayQrFiles(favoritesResult.favorites, { allowEmpty: true });
       }
     } catch (e) { /* 清理失败不影响启动 */ }
+    // 版本更新：新版下载好后提示重启应用（检查/失败静默，不打扰）。
+    try { updateUtil.setupUpdateManager(); } catch (e) { /* 更新提示失败不影响启动 */ }
   },
   globalData: {}
 });

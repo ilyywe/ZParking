@@ -158,3 +158,39 @@
 .share-row { min-height: 96rpx; }
 .share-row-inner { min-height: 96rpx; }
 .feedback-email { color: #4f6df5; font-weight: 400; }
+
+/* 意见反馈按钮（open-type=feedback）与分享行同款左对齐，抵消 button 默认居中 */
+.feedback-btn-row {
+  display: block !important;
+  width: 100% !important;
+  max-width: none !important;
+  min-height: 96rpx;
+  justify-content: flex-start !important;
+  margin: 0 !important;
+  padding: 0 !important;
+  background: transparent;
+  color: #1f2733;
+  font-size: 30rpx;
+  font-weight: 400;
+  line-height: 1.35;
+  text-align: left !important;
+  box-sizing: border-box !important;
+}
+.feedback-btn-row::after { border: none !important; }
+.feedback-btn-inner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  flex: 1 1 auto;
+  min-height: 96rpx;
+  margin: 0;
+  padding: 0;
+  box-sizing: border-box;
+  text-align: left;
+  color: #1f2733;
+  font-size: 30rpx;
+  font-weight: 400;
+  line-height: 1.35;
+}
+.feedback-btn-inner > text:first-child { margin: 0; padding: 0; text-align: left; }

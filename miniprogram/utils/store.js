@@ -168,7 +168,7 @@ function writeRaw(key, value, options) {
   }
   if (utf8ByteLength(json) > STORAGE_SINGLE_KEY_LIMIT) {
     const err = makeError(ERR_QUOTA,
-      '数据超过单 key 上限 1MB（' + key + '）', '本地空间不足，保存失败', key);
+      '数据超过单 key 上限 1MB（' + key + '）', '本地空间不足，请先导出备份再删除旧历史', key);
     if (!opts.silent) notifyStorageError(err);
     throw err;
   }
@@ -178,7 +178,7 @@ function writeRaw(key, value, options) {
     const quota = isQuotaError(e);
     const err = makeError(quota ? ERR_QUOTA : ERR_WRITE_FAILED,
       '写入本地数据失败（' + key + '）：' + ((e && (e.errMsg || e.message)) || e),
-      quota ? '本地空间不足，保存失败' : '保存失败，请重试', key, e);
+      quota ? '本地空间不足，请先导出备份再删除旧历史' : '保存失败，请重试', key, e);
     if (!opts.silent) notifyStorageError(err);
     throw err;
   }
@@ -548,6 +548,25 @@ function loadListResult(key, sanitizer) {
   return { ok: true, exists: true, list, dropped, blocked: false, partial: false, error: null };
 }
 
+/**
+ * 落盘瘦身：去掉 null/空字符串/false/空数组字段。
+ * 微信本地存储单 key 上限 1MB、总量 10MB；记录是唯一会长期增长的 key，
+ * 归一化后一条记录有 38 个字段、多数是空值，原样落盘约 800 字节/条，
+ * 约 1300 条就顶到单 key 上限。空字段不落盘后约减半，容量翻倍；
+ * 读取时 sanitizer 会把所有已知字段的默认值补齐，往返无损
+ * （feeRuleSnapshot 等对象字段原样保留，费率锁语义不受影响）。
+ */
+function compactForStorage(item) {
+  const out = {};
+  Object.keys(item).forEach((k) => {
+    const v = item[k];
+    if (v === null || v === undefined || v === '' || v === false) return;
+    if (Array.isArray(v) && v.length === 0) return;
+    out[k] = v;
+  });
+  return out;
+}
+
 function saveList(key, list, sanitizer, options) {
   if (!Array.isArray(list)) throw validationError('保存失败：数据格式不正确');
   if (!options || !options.force) {
@@ -563,7 +582,7 @@ function saveList(key, list, sanitizer, options) {
   }
   ensureWritable(key, Array.isArray, options);
   const clean = sanitizeList(list, sanitizer).list;
-  writeRaw(key, clean, options);
+  writeRaw(key, clean.map(compactForStorage), options);
   return clean;
 }
 
@@ -1023,9 +1042,22 @@ function getDataHealth() {
   } else if (blocked) {
     warning = '本地数据读取异常：为保护原数据，已暂停覆盖写入、图片清理与备份导出，页面可能显示不完整。可到「数据备份与恢复」导入备份恢复，或清除全部数据后重新开始。';
   }
+  // 存储用量：记录 key 是唯一长期增长项，接近微信单 key 1MB 上限时
+  // 提前提醒备份+删旧历史，避免保存时才失败（其余 key 都有条数/字段
+  // 上限且各自远小于 1MB，总量距 10MB 上限很远，不单独提醒）。
+  let recordsBytes = 0;
+  try {
+    const raw = readRaw(RECORDS_KEY);
+    if (raw.ok && raw.exists) recordsBytes = utf8ByteLength(JSON.stringify(raw.value) || '');
+  } catch (e) { recordsBytes = 0; }
+  const recordsRatio = recordsBytes / STORAGE_SINGLE_KEY_LIMIT;
+  if (!warning && recordsRatio >= 0.8) {
+    warning = '停车记录较多，本地空间接近上限。建议先到「数据备份与恢复」导出备份，再删除一些旧历史记录。';
+  }
   return {
     ok: !blocked, blocked, dropped, partial,
     writeBlocked: blocked, exportBlocked: blocked, cleanupBlocked: blocked,
+    recordsBytes, recordsRatio,
     warning
   };
 }
@@ -1119,6 +1151,8 @@ module.exports = {
   findOrphanPhotoPaths,
   getStorageStatus,
   getDataHealth,
+  compactForStorage,
+  STORAGE_SINGLE_KEY_LIMIT,
   getDataEpoch,
   bumpDataEpoch,
   getLastBackupAt,
