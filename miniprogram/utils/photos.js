@@ -27,10 +27,15 @@ function photoDir() {
   return base ? base + '/parking-photos' : '';
 }
 
-function ensureDir() {
+function payQrDir() {
+  const base = userDataPath();
+  return base ? base + '/parking-payqr' : '';
+}
+
+function ensureDir(dirPath) {
   return new Promise((resolve) => {
     const fs = fileSystem();
-    const dir = photoDir();
+    const dir = dirPath || photoDir();
     if (!fs || !dir) { resolve(false); return; }
     fs.mkdir({
       dirPath: dir,
@@ -46,13 +51,14 @@ function extOf(path) {
   return m ? '.' + m[1].toLowerCase() : '.jpg';
 }
 
-function persistOne(tempPath) {
+function persistOne(tempPath, dirPath) {
   const fs = fileSystem();
+  const dir = dirPath || photoDir();
   const dest =
-    photoDir() + '/' + Date.now().toString(36) + '_' +
+    dir + '/' + Date.now().toString(36) + '_' +
     Math.random().toString(36).slice(2, 10) + extOf(tempPath);
   return new Promise((resolve, reject) => {
-    if (!fs || !photoDir()) { reject(new Error('file system unavailable')); return; }
+    if (!fs || !dir) { reject(new Error('file system unavailable')); return; }
     fs.copyFile({
       srcPath: tempPath,
       destPath: dest,
@@ -133,8 +139,49 @@ function cleanupOrphanPhotoFiles(records, options) {
   });
 }
 
+/**
+ * 离场缴费码图片持久化：单独目录 parking-payqr，与现场照片分开，
+ * 避免现场照片孤儿清理误删缴费码。返回持久路径，失败 reject。
+ */
+function persistPayQr(tempPath) {
+  if (typeof tempPath !== 'string' || !tempPath) return Promise.reject(new Error('no path'));
+  return ensureDir(payQrDir()).then(() => persistOne(tempPath, payQrDir()));
+}
+
+/** 清理未被任何常用停车场引用的缴费码文件（导入/清除数据后调用）。永不 reject。 */
+function cleanupOrphanPayQrFiles(favorites, options) {
+  const opts = options || {};
+  // 安全闸同现场照片：非数组、或为空且未显式 allowEmpty 时跳过，
+  // 避免读取失败拿到空列表时误删全部缴费码
+  if (!Array.isArray(favorites)) return Promise.resolve({ deleted: [], skipped: true, reason: 'favorites-not-array' });
+  if (favorites.length === 0 && !opts.allowEmpty) return Promise.resolve({ deleted: [], skipped: true, reason: 'empty-favorites' });
+  const fs = fileSystem();
+  const dir = payQrDir();
+  if (!fs || !dir || typeof fs.readdir !== 'function') return Promise.resolve({ deleted: [], skipped: true, reason: 'no-file-system' });
+  const used = {};
+  (Array.isArray(favorites) ? favorites : []).forEach((f) => {
+    if (f && typeof f.payQrPhoto === 'string' && f.payQrPhoto) used[f.payQrPhoto] = true;
+  });
+  return new Promise((resolve) => {
+    fs.readdir({
+      dirPath: dir,
+      success: (res) => {
+        const names = res && Array.isArray(res.files) ? res.files : [];
+        const orphans = names
+          .filter((n) => typeof n === 'string' && n && n.indexOf('/') < 0)
+          .map((n) => dir + '/' + n)
+          .filter((p) => !used[p]);
+        resolve({ deleted: removePhotoFiles(orphans), skipped: false });
+      },
+      fail: () => resolve({ deleted: [], skipped: true, reason: 'readdir-failed' })
+    });
+  });
+}
+
 module.exports = {
   persistPhotos,
+  persistPayQr,
+  cleanupOrphanPayQrFiles,
   removePhotoFiles,
   removeUnreferencedPhotoFiles,
   cleanupOrphanPhotoFiles,

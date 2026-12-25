@@ -68,7 +68,8 @@ Page({
     totalPages: 1,
     totalCount: 0,
     expandedIds: {},
-    activeExpandedIds: {}
+    activeExpandedIds: {},
+    storageWarning: ''
   },
 
   onShow() {
@@ -107,7 +108,8 @@ Page({
       totalCount: filteredRecords.length,
       totalPages,
       page,
-      records: this.pageSlice(filteredRecords, page)
+      records: this.pageSlice(filteredRecords, page),
+      storageWarning: store.getDataHealth().warning
     });
   },
 
@@ -251,9 +253,11 @@ Page({
   },
 
   deleteOne(e) {
+    if (this._modalBusy) return;
     const id = e.currentTarget.dataset.id;
     const r = this.data.filteredRecords.find((x) => x.id === id);
     if (!r) return;
+    this._modalBusy = true;
     wx.showModal({
       title: '删除历史记录',
       content: '删除后这条历史记录和照片将无法恢复，确定删除吗？',
@@ -261,18 +265,33 @@ Page({
       confirmColor: '#d64545',
       cancelText: '取消',
       success: (res) => {
+        this._modalBusy = false;
         if (!res.confirm) return;
-        store.deleteRecord(r.id);
+        let removed = false;
+        try {
+          removed = store.deleteRecord(r.id);
+        } catch (err) {
+          wx.showToast({ title: (err && err.userMessage) || '删除失败，请重试', icon: 'none' });
+          this.refresh();
+          return;
+        }
+        if (!removed) {
+          wx.showToast({ title: '记录已不存在，请刷新后重试', icon: 'none' });
+          this.refresh();
+          return;
+        }
         photosUtil.removeUnreferencedPhotoFiles(r.photos || [], store.loadRecords());
         photosUtil.cleanupOrphanPhotoFiles(store.loadRecords());
         this.refresh();
         wx.showToast({ title: '已删除', icon: 'success' });
-      }
+      },
+      fail: () => { this._modalBusy = false; }
     });
   },
 
   clearAll() {
-    if (!this.data.allRecords.length) return;
+    if (this._modalBusy || !this.data.allRecords.length) return;
+    this._modalBusy = true;
     wx.showModal({
       title: '清空历史记录',
       content: '将删除全部 ' + this.data.allRecords.length + ' 条历史记录和照片，无法恢复，确定清空吗？',
@@ -280,15 +299,23 @@ Page({
       confirmColor: '#d64545',
       cancelText: '取消',
       success: (res) => {
+        this._modalBusy = false;
         if (!res.confirm) return;
         const historyPhotos = [];
         this.data.allRecords.forEach((r) => (r.photos || []).forEach((p) => historyPhotos.push(p)));
-        store.saveRecords(store.loadRecords().filter((r) => r.status !== 'ended'));
+        try {
+          store.saveRecords(store.loadRecords().filter((r) => r.status !== 'ended'));
+        } catch (err) {
+          wx.showToast({ title: (err && err.userMessage) || '清空失败，请重试', icon: 'none' });
+          this.refresh();
+          return;
+        }
         photosUtil.removeUnreferencedPhotoFiles(historyPhotos, store.loadRecords());
         photosUtil.cleanupOrphanPhotoFiles(store.loadRecords());
         this.refresh();
         wx.showToast({ title: '已清空', icon: 'success' });
-      }
+      },
+      fail: () => { this._modalBusy = false; }
     });
   }
 });

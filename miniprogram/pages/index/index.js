@@ -5,7 +5,7 @@ const photosUtil = require('../../utils/photos');
 const { ensurePrivacyAuthorize, classifyError } = require('../../utils/privacy');
 const geo = require('../../utils/geo');
 const { formatDateTime, formatDuration, calcFee, formatMoney, freeTimeStatus } = require('../../utils/time');
-const { buildShareQuery, findNearbyFavorite, parseSpotSelection, spotDisplayText, chargingInfo } = require('../../utils/features');
+const { buildShareQuery, findNearbyFavorite, parseSpotSelection, spotDisplayText, chargingInfo, easySpotText, closingWarning, closingFormTip, favoriteForRecord, validateIdleFeeForm, payQrForRecord } = require('../../utils/features');
 const { buildAtlas } = require('../../utils/stats');
 const { buildProvinceAtlas } = require('../../utils/chinaMap');
 const { renderChinaCanvas } = require('../../utils/chinaMapDraw');
@@ -49,7 +49,7 @@ function photoItemsOf(photos, annotatedPhotos) {
   return (photos || []).map((photo) => ({ path: photo, annotated: isAnnotatedPhoto(annotatedPhotos, photo) }));
 }
 
-function decorate(r, premium, feeSettings) {
+function decorate(r, premium, feeSettings, favorites) {
   const hasLocation = geo.isValidLocation(r.latitude, r.longitude);
   // 绑定常用停车场费率的记录按保存时锁定的快照算，未绑定用已填写的全局规则，没填不估算
   const effective = store.resolveFeeSettings(r, feeSettings);
@@ -71,6 +71,8 @@ function decorate(r, premium, feeSettings) {
     freeState: free.state,
     chargingText: chargingInfo(r).text,
     chargingWarningText: chargingInfo(r).warningText,
+    closingWarningText: closingWarning(r, favorites),
+    payQrPhoto: payQrForRecord(r, favorites),
     chargingFeeText: chargingInfo(r).chargingFeeText,
     chargingStatus: chargingInfo(r).status,
     vehicleText: r.vehicleName ? r.vehicleName + (r.vehiclePlateTail ? ' · 车牌尾号 ' + r.vehiclePlateTail : '') + (r.vehicleColor ? ' · ' + r.vehicleColor : '') : '',
@@ -101,7 +103,10 @@ function formStateOf(data) {
     formFee: cloneJson(data.formFee),
     formLocation: cloneJson(data.formLocation || null),
     formFavoriteId: data.formFavoriteId || '',
-    recognizedTip: data.recognizedTip || ''
+    recognizedTip: data.recognizedTip || '',
+    easySpotTip: data.easySpotTip || '',
+    formClosingTip: data.formClosingTip || '',
+    formIdleFeeRate: data.formIdleFeeRate||'', formIdleFeeUnit: data.formIdleFeeUnit||'minute', formIdleFeeFreeMinutes: data.formIdleFeeFreeMinutes||''
   };
 }
 // 取消带出：只恢复带出后用户没再改过的字段，用户后来手填的内容保留。
@@ -112,7 +117,10 @@ function restoredFormState(before, after, current) {
     formFee: cloneJson(current.formFee),
     formLocation: cloneJson(current.formLocation || null),
     formFavoriteId: before.formFavoriteId || '',
-    recognizedTip: before.recognizedTip || ''
+    recognizedTip: before.recognizedTip || '',
+    easySpotTip: before.easySpotTip || '',
+    formClosingTip: before.formClosingTip || '',
+    formIdleFeeRate: current.formIdleFeeRate||'', formIdleFeeUnit: current.formIdleFeeUnit||'minute', formIdleFeeFreeMinutes: current.formIdleFeeFreeMinutes||''
   };
   ['parkingName', 'floor', 'area', 'note'].forEach((k) => {
     if (current.form[k] === after.form[k]) out.form[k] = before.form[k];
@@ -121,6 +129,7 @@ function restoredFormState(before, after, current) {
   ['freeMinutes', 'hourlyFee', 'capFee'].forEach((k) => {
     if (String(current.formFee[k] || '') === String(after.formFee[k] || '')) out.formFee[k] = before.formFee[k];
   });
+  ['formIdleFeeRate','formIdleFeeUnit','formIdleFeeFreeMinutes'].forEach((k)=>{ if(String(current[k]||'')===String(after[k]||'')) out[k]=before[k]; });
   if (JSON.stringify(current.formLocation || null) === JSON.stringify(after.formLocation || null)) {
     out.formLocation = cloneJson(before.formLocation || null);
   }
@@ -205,8 +214,15 @@ Page({
     saving: false,
     vehicles: [],
     favorites: [],
+    places: [],
+    placesMoreCount: 0,
+    navFavorites: [],
+    navFavoritesMoreCount: 0,
+    storageWarning: '',
     formVehicleId: '',
     recognizedTip: '',
+    easySpotTip: '',
+    formClosingTip: '',
     formFavoriteId: '',
     formFavoriteSaved: false,
     formChargeType: '',
@@ -217,6 +233,7 @@ Page({
     formChargingTime: '',
     formChargingSpeed: '',
     formChargingFee: '',
+    formIdleFeeRate: '', formIdleFeeUnit: 'minute', formIdleFeeFreeMinutes: '',
     formTempEv: false,
     formIsEv: false,
     formFee: { freeMinutes: '', hourlyFee: '', capFee: '' },
@@ -266,12 +283,75 @@ Page({
   _suppressEggDismissUntil: 0,
 
   onLoad() {
+    this._dataEpoch = store.getDataEpoch();
     this.refresh();
   },
 
   onShow() {
+    // 跨 tab 清除/导入后旧表单失效：关掉表单清干净，避免把已删数据存回去
+    const epoch = store.getDataEpoch();
+    if (this._dataEpoch !== undefined && epoch !== this._dataEpoch && this.data.formVisible) {
+      this._formSession += 1;
+      photosUtil.removePhotoFiles(this._formAddedPhotos);
+      this._formAddedPhotos = [];
+      this._formOriginalPhotos = [];
+      this._favoriteBring = null;
+      this.resetFormState();
+      wx.showToast({ title: '数据已更新，旧表单已关闭', icon: 'none' });
+    } else if (this.data.formVisible) {
+      this.validateFormReferences();
+    }
+    this._dataEpoch = epoch;
     this.refresh();
     this.startTimer();
+  },
+
+  /** 表单引用的记录/车辆/常用停车场已不存在时，清掉失效引用（编辑中的记录没了则关表单）。 */
+  validateFormReferences() {
+    if (this.data.editingId) {
+      const rec = store.getRecordById(this.data.editingId);
+      if (!rec || rec.status !== 'active') {
+        this._formSession += 1;
+        photosUtil.removePhotoFiles(this._formAddedPhotos);
+        this._formAddedPhotos = [];
+        this._favoriteBring = null;
+        this.resetFormState();
+        wx.showToast({ title: '这条记录已不存在，表单已关闭', icon: 'none' });
+        return;
+      }
+    }
+    const patch = {};
+    if (this.data.formVehicleId && !store.getVehicles().some((v) => v.id === this.data.formVehicleId)) {
+      patch.formVehicleId = '';
+      patch.formIsEv = !!this.data.formTempEv;
+    }
+    if (this.data.formFavoriteId && !store.getFavorites().some((x) => x.id === this.data.formFavoriteId)) {
+      patch.formFavoriteId = '';
+      patch.easySpotTip = '';
+      patch.formClosingTip = '';
+      patch.recognizedTip = '';
+      this._favoriteBring = null;
+    }
+    if (Object.keys(patch).length) this.setData(patch);
+  },
+
+  /** 保存/取消/失效后把表单清回空白，不留上一条的残留。 */
+  resetFormState() {
+    this.setData({
+      formVisible: false, editingId: '', saving: false,
+      form: { parkingName: '', floor: '', area: '', note: '' },
+      formLocation: null, formPhotos: [], formPhotoItems: [],
+      recognizedTip: '', easySpotTip: '', formClosingTip: '',
+      formFavoriteId: '', formFavoriteSaved: false, formChargeType: '',
+      formCharging: false, formChargingStatus: 'charging', formChargingPileNote: '',
+      formChargingSpeed: '', formChargingFee: '',
+      formIdleFeeRate: '', formIdleFeeUnit: 'minute', formIdleFeeFreeMinutes: '',
+      formTempEv: false, formIsEv: false,
+      formFee: { freeMinutes: '', hourlyFee: '', capFee: '' },
+      formVehicleId: '', vehicleConflictText: '', shareConfirmVisible: false,
+      floorQuickChips: quickChipsOf(null).floorQuickChips,
+      areaQuickChips: quickChipsOf(null).areaQuickChips
+    });
   },
 
   onHide() {
@@ -353,7 +433,13 @@ Page({
     const showPremiumFeatures = config.SHOW_PREMIUM_FEATURES;
     const premium = showPremiumFeatures && store.isPremium();
     const feeSettings = store.getFeeSettings();
-    const activeRecords = store.getActiveRecords().map((r) => decorate(r, premium, feeSettings));
+    const favorites = store.getFavorites();
+    const allPlaces = store.getPlaces().filter((p) => geo.isValidLocation(p.latitude, p.longitude));
+    const allNavFavorites = favorites.filter((f) => geo.isValidLocation(f.latitude, f.longitude));
+    // 快捷导航 chip 上限：每组最多 6 个，其余收进「+N 更多」去管理页，避免首页被 chip 淹没
+    const places = allPlaces.slice(0, 6);
+    const navFavorites = allNavFavorites.slice(0, 6);
+    const activeRecords = store.getActiveRecords().map((r) => decorate(r, premium, feeSettings, favorites));
     let selectedId = patch.selectedId !== undefined ? patch.selectedId : this.data.selectedId;
     if (!activeRecords.some((r) => r.id === selectedId)) {
       selectedId = activeRecords.length ? activeRecords[0].id : '';
@@ -363,7 +449,6 @@ Page({
     const effVehicleId = patch.formVehicleId !== undefined ? patch.formVehicleId : this.data.formVehicleId;
     const effEditingId = patch.editingId !== undefined ? patch.editingId : this.data.editingId;
     const effForm = patch.form !== undefined ? patch.form : this.data.form;
-    const favorites = store.getFavorites();
     const vehiclesNow = store.getVehicles();
     const effTempEv = patch.formTempEv !== undefined ? patch.formTempEv : this.data.formTempEv;
     const effVehicle = vehiclesNow.find((v) => v.id === effVehicleId);
@@ -385,6 +470,11 @@ Page({
       vehicles: vehiclesNow,
       formIsEv,
       favorites,
+      places,
+      placesMoreCount: Math.max(0, allPlaces.length - places.length),
+      navFavorites,
+      navFavoritesMoreCount: Math.max(0, allNavFavorites.length - navFavorites.length),
+      storageWarning: store.getDataHealth().warning,
       formFavoriteSaved: isFavoriteSaved(effForm && effForm.parkingName, favorites),
       vehicleConflictText: formVisible ? this.vehicleConflictTextFor(effVehicleId, effEditingId) : '',
       atlasLitCount: atlas.litCount,
@@ -489,6 +579,7 @@ Page({
     this._favoriteBring = null;
     this._autoDismissedFavoriteId = '';
     this._vehicleConflictConfirmedKey = '';
+    this._watermarkPrompted = false;
     const now = Date.now();
     const defaultVehicleId = this.data.vehicles.length === 1 ? this.data.vehicles[0].id : '';
     this.setData({
@@ -500,6 +591,8 @@ Page({
       formPhotoItems: [],
       // 只有一辆车时默认选中，省一步点选
       recognizedTip: '',
+      easySpotTip: '',
+      formClosingTip: '',
       formFavoriteId: '',
       formFavoriteSaved: false,
       formChargeType: '',
@@ -509,7 +602,8 @@ Page({
       formChargingDate: dateValueOf(now),
       formChargingTime: timeValueOf(now),
       formChargingSpeed: '',
-      formChargingFee: '',
+      formChargingFee: '', formIdleFeeRate: '', formIdleFeeUnit: 'minute', formIdleFeeFreeMinutes: '',
+    formIdleFeeRate: '', formIdleFeeUnit: 'minute', formIdleFeeFreeMinutes: '',
       formTempEv: false,
       formIsEv: !!(this.data.vehicles.find((v) => v.id === defaultVehicleId) || {}).powerType && (this.data.vehicles.find((v) => v.id === defaultVehicleId) || {}).powerType === 'ev',
       formFee: { freeMinutes: '', hourlyFee: '', capFee: '' },
@@ -534,8 +628,10 @@ Page({
     this._favoriteBring = null;
     this._autoDismissedFavoriteId = '';
     this._vehicleConflictConfirmedKey = '';
+    this._watermarkPrompted = false;
     const chargeType = store.effectiveChargeType(r);
     const editFee = chargeType === 'paid' ? feeFormFromRule(r.feeRuleSnapshot) : { freeMinutes: '', hourlyFee: '', capFee: '' };
+    const boundFav = favoriteForRecord(r, this.data.favorites);
     this.setData({
       formVisible: true,
       editingId: r.id,
@@ -552,7 +648,10 @@ Page({
       formPhotos: (r.photos || []).slice(),
       formPhotoItems: photoItemsOf(r.photos, r.annotatedPhotos),
       recognizedTip: '',
-      formFavoriteId: (r.feeRuleSnapshot && r.feeRuleSnapshot.favoriteId) || '',
+      // 编辑回填空位/关门提示（按绑定 id 优先、名称其次找常用停车场）
+      easySpotTip: boundFav ? easySpotText(boundFav) : '',
+      formClosingTip: boundFav ? closingFormTip(boundFav) : (r.closingTime ? '关门时间 ' + r.closingTime + '，快关门时首页和一键找车会提醒取车' : ''),
+      formFavoriteId: boundFav ? boundFav.id : ((r.feeRuleSnapshot && r.feeRuleSnapshot.favoriteId) || ''),
       formFavoriteSaved: isFavoriteSaved(r.parkingName, this.data.favorites),
       formChargeType: chargeType,
       formCharging: !!chargingInfo(r).enabled,
@@ -562,6 +661,7 @@ Page({
       formChargingTime: timeValueOf(r.chargingStartedAt || r.createdAt),
       formChargingSpeed: r.chargingSpeed || '',
       formChargingFee: r.chargingFee === null || r.chargingFee === undefined ? '' : String(r.chargingFee),
+      formIdleFeeRate: r.idleFeeRate==null?'':String(r.idleFeeRate), formIdleFeeUnit: r.idleFeeUnit==='hour'?'hour':'minute', formIdleFeeFreeMinutes: r.idleFeeFreeMinutes==null?'':String(r.idleFeeFreeMinutes),
       formTempEv: !r.vehicleId && r.vehiclePowerType === 'ev',
       formIsEv: r.vehiclePowerType === 'ev' || !!((this.data.vehicles.find((v) => v.id === r.vehicleId) || {}).powerType === 'ev'),
       formFee: editFee,
@@ -617,9 +717,13 @@ Page({
       area: favSpot.area || cur.area || '',
       note: cur.note || favSpot.note
     });
-    const patch = Object.assign({ form, formFavoriteId: fav.id, formFavoriteSaved: true, recognizedTip: '' }, quickChipsOf(form), chargePatchFromFavorite(fav));
+    const patch = Object.assign({ form, formFavoriteId: fav.id, formFavoriteSaved: true, recognizedTip: '', easySpotTip: easySpotText(fav), formClosingTip: closingFormTip(fav) }, quickChipsOf(form), chargePatchFromFavorite(fav));
     if (patch.formChargeType === undefined) patch.formChargeType = baseData.formChargeType;
     if (patch.formFee === undefined) patch.formFee = cloneJson(baseData.formFee);
+    // 手动带出以该停车场为准：没填占位费就覆盖为空，不残留上一个停车场的费率
+    patch.formIdleFeeRate = fav.idleFeeRate==null ? '' : String(fav.idleFeeRate);
+    patch.formIdleFeeUnit = fav.idleFeeUnit==='hour'?'hour':'minute';
+    patch.formIdleFeeFreeMinutes = fav.idleFeeFreeMinutes==null?'':String(fav.idleFeeFreeMinutes);
     if (!baseData.formLocation && geo.isValidLocation(fav.latitude, fav.longitude)) {
       patch.formLocation = withLocationText({
         latitude: fav.latitude, longitude: fav.longitude,
@@ -648,12 +752,13 @@ Page({
     } else {
       // 编辑已有记录时绑定的常用停车场没有带出快照，只解除绑定，不动记录本身字段
       this._favoriteBring = null;
-      this.setData({ formFavoriteId: '', formFavoriteSaved: isFavoriteSaved(this.data.form.parkingName, this.data.favorites), recognizedTip: '' });
+      this.setData({ formFavoriteId: '', formFavoriteSaved: isFavoriteSaved(this.data.form.parkingName, this.data.favorites), recognizedTip: '', easySpotTip: '', formClosingTip: '' });
     }
     wx.showToast({ title: '已取消常用停车场带出', icon: 'none' });
   },
 
   saveAsFavorite() {
+    if (this._favoriteSaveBusy) return;
     if (this.data.formFavoriteSaved) {
       // 已收藏可点：先确认，确认后取消收藏（删除该常用停车场），点取消保持已收藏
       if (this._favoriteConfirmBusy) return;
@@ -672,17 +777,26 @@ Page({
         cancelText: '取消',
         success: (res) => {
           if (!res.confirm) return;
+          let removed = false;
           try {
-            store.deleteFavorite(fav.id);
+            removed = store.deleteFavorite(fav.id);
+            if (removed && fav.payQrPhoto) photosUtil.removePhotoFiles([fav.payQrPhoto]);
           } catch (e) {
-            wx.showToast({ title: '取消收藏失败，请重试', icon: 'none' });
+            wx.showToast({ title: (e && e.userMessage) || '取消收藏失败，请重试', icon: 'none' });
+            return;
+          }
+          if (!removed) {
+            wx.showToast({ title: '常用停车场已不存在，请刷新后重试', icon: 'none' });
+            this.refresh({ formFavoriteId: '', easySpotTip: '', formClosingTip: '', recognizedTip: '' });
             return;
           }
           if (this._favoriteBring && this._favoriteBring.id === fav.id) this._favoriteBring = null;
           if (this._autoDismissedFavoriteId === fav.id) this._autoDismissedFavoriteId = '';
           this.refresh({
             formFavoriteId: this.data.formFavoriteId === fav.id ? '' : this.data.formFavoriteId,
-            recognizedTip: ''
+            recognizedTip: '',
+            easySpotTip: this.data.formFavoriteId === fav.id ? '' : this.data.easySpotTip,
+            formClosingTip: this.data.formFavoriteId === fav.id ? '' : this.data.formClosingTip
           });
           wx.showToast({ title: '已取消收藏', icon: 'none' });
         },
@@ -704,7 +818,7 @@ Page({
       // 名称相同，保存记录时仍会按名称绑定这个常用停车场的费率。
       if (this.data.formFavoriteId !== existingFav.id &&
           !(this._favoriteBring && this._favoriteBring.id !== existingFav.id)) {
-        this.setData({ formFavoriteId: existingFav.id, formFavoriteSaved: true });
+        this.setData({ formFavoriteId: existingFav.id, formFavoriteSaved: true, easySpotTip: easySpotText(existingFav), formClosingTip: closingFormTip(existingFav) });
       }
       wx.showToast({
         title: '已是常用停车场，未覆盖原备注/费率/位置；修改请到车库编辑',
@@ -715,7 +829,11 @@ Page({
     const loc = this.data.formLocation;
     const parsedFee = this.data.formChargeType === 'paid' ? parseFormFee(this.data.formFee) : { freeMinutes: null, hourlyFee: null, capFee: null };
     if (!parsedFee) { wx.showToast({ title: '停车费规则请填数字', icon: 'none' }); return; }
+    // 收藏新停车场带上表单里已填的占位费，下次带出不用重填
+    const idle = validateIdleFeeForm(this.data.formIdleFeeRate, this.data.formIdleFeeFreeMinutes);
+    if (!idle.ok) { wx.showToast({ title: idle.error, icon: 'none' }); return; }
     const newId = store.uid();
+    this._favoriteSaveBusy = true;
     try {
       store.upsertFavorite({
         id: newId,
@@ -726,15 +844,20 @@ Page({
         note: '',
         parkingChargeType: this.data.formChargeType || '',
         feeRule: parsedFee,
+        idleFeeRate: idle.idleFeeRate,
+        idleFeeUnit: this.data.formIdleFeeUnit === 'hour' ? 'hour' : 'minute',
+        idleFeeFreeMinutes: idle.idleFeeFreeMinutes,
         latitude: loc ? loc.latitude : null,
         longitude: loc ? loc.longitude : null,
         address: loc ? loc.address || '' : ''
       });
     } catch (e) {
-      wx.showToast({ title: '收藏失败，本地空间可能不足，请重试', icon: 'none' });
+      wx.showToast({ title: (e && e.userMessage) || '收藏失败，本地空间可能不足，请重试', icon: 'none' });
       return;
+    } finally {
+      this._favoriteSaveBusy = false;
     }
-    this.refresh(this._favoriteBring ? {} : { formFavoriteId: newId });
+    this.refresh(this._favoriteBring ? {} : { formFavoriteId: newId, formClosingTip: '' });
     wx.showToast({ title: '已收藏为常用停车场', icon: 'success' });
   },
 
@@ -781,13 +904,41 @@ Page({
     this._favoriteBring = null;
     this._autoDismissedFavoriteId = '';
     this._vehicleConflictConfirmedKey = '';
+    this.resetFormState();
     this.refresh({ formVisible: false, editingId: '', shareConfirmVisible: false });
   },
 
   onFieldInput(e) {
     const field = e.currentTarget.dataset.field;
     const patch = { ['form.' + field]: e.detail.value };
-    if (field === 'parkingName') patch.formFavoriteSaved = isFavoriteSaved(e.detail.value, this.data.favorites);
+    if (field === 'parkingName') {
+      patch.formFavoriteSaved = isFavoriteSaved(e.detail.value, this.data.favorites);
+      // 改名后与绑定的常用停车场对不上：清掉空位/关门提示和绑定，
+      // 避免按旧停车场的空位记忆、关门时间误导（保存时按新名重新匹配）
+      const bound = this.data.formFavoriteId
+        ? this.data.favorites.find((x) => x.id === this.data.formFavoriteId) : null;
+      if (bound && String(bound.name || '').trim() !== String(e.detail.value || '').trim()) {
+        patch.formFavoriteId = '';
+        patch.easySpotTip = '';
+        patch.formClosingTip = '';
+        patch.recognizedTip = '';
+        if (this._favoriteBring && this._favoriteBring.id === bound.id) this._favoriteBring = null;
+      } else if (!bound && this.data.formFavoriteId) {
+        patch.formFavoriteId = '';
+        patch.easySpotTip = '';
+        patch.formClosingTip = '';
+      }
+      // 改名后正好与某个常用停车场同名（且无带出进行中）：重新绑定并回填提示
+      if (!this._favoriteBring && !patch.formFavoriteId) {
+        const match = this.data.favorites.find((x) =>
+          String(x.name || '').trim() === String(e.detail.value || '').trim() && String(e.detail.value || '').trim());
+        if (match) {
+          patch.formFavoriteId = match.id;
+          patch.easySpotTip = easySpotText(match);
+          patch.formClosingTip = closingFormTip(match);
+        }
+      }
+    }
     this.setData(patch);
   },
 
@@ -836,6 +987,8 @@ Page({
     this.setData({ formChargingSpeed: this.data.formChargingSpeed === v ? '' : v });
   },
   onChargingFeeInput(e) { this.setData({ formChargingFee: e.detail.value }); },
+  onIdleFeeInput(e){ this.setData({[e.currentTarget.dataset.field]:e.detail.value}); },
+  selectIdleFeeUnit(e){ this.setData({formIdleFeeUnit:e.currentTarget.dataset.unit}); },
   selectChargingStatus(e) {
     this.setData({ formChargingStatus: e.currentTarget.dataset.status });
   },
@@ -866,8 +1019,10 @@ Page({
 
   // 首页手动切换充电状态：充电中 <-> 已充满
   toggleRecordChargingStatus() {
+    if (this._chargingBusy) return;
     const sel = this.data.selected;
     if (!sel || !sel.chargingStatus) return;
+    this._chargingBusy = true;
     const latest = store.loadRecords().find((x) => x.id === sel.id);
     if (!latest || latest.status !== 'active') { this.refresh(); return; }
     const wasWaiting = latest.chargingStatus === 'waiting';
@@ -878,9 +1033,11 @@ Page({
     try {
       store.upsertRecord(latest);
     } catch (e) {
-      wx.showToast({ title: '保存失败，本地空间可能不足', icon: 'none' });
+      this._chargingBusy = false;
+      wx.showToast({ title: (e && e.userMessage) || '保存失败，本地空间可能不足', icon: 'none' });
       return;
     }
+    this._chargingBusy = false;
     this.refresh();
     const firstFull = toFull && eggs.markSeen('fullcharge');
     wx.showToast({ title: wasWaiting ? '已开始充电' : firstFull ? '满电出发 ⚡' : toFull ? '已标为已充满' : '已恢复充电中', icon: 'success' });
@@ -910,8 +1067,11 @@ Page({
       form,
       formFavoriteId: fav.id,
       formFavoriteSaved: isFavoriteSaved(form.parkingName, this.data.favorites),
-      recognizedTip: '已识别常用停车场「' + fav.name + '」，只补了空着的名称/备注/收费信息；不对就点上方「' + fav.name + '」取消带出'
+      recognizedTip: '已识别常用停车场「' + fav.name + '」，只补了空着的名称/备注/收费信息；不对就点上方「' + fav.name + '」取消带出',
+      easySpotTip: easySpotText(fav),
+      formClosingTip: closingFormTip(fav)
     }, quickChipsOf(form), chargePatchOnlyEmpty(fav, this.data));
+    if (!String(this.data.formIdleFeeRate||'').trim() && fav.idleFeeRate!=null) { patch.formIdleFeeRate=String(fav.idleFeeRate); patch.formIdleFeeUnit=fav.idleFeeUnit==='hour'?'hour':'minute'; patch.formIdleFeeFreeMinutes=fav.idleFeeFreeMinutes==null?'':String(fav.idleFeeFreeMinutes); }
     this._favoriteBring = {
       id: fav.id, source: 'auto', before,
       after: formStateOf(Object.assign({}, this.data, patch))
@@ -1079,8 +1239,86 @@ Page({
     this.setData({ formLocation: null });
   },
 
+  watermarkLines() {
+    const f=this.data.form||{}; const d=new Date(); const pad=(n)=>String(n).padStart(2,'0');
+    const time=d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate())+' '+pad(d.getHours())+':'+pad(d.getMinutes());
+    const spot=[f.floor,f.area,f.note].filter(Boolean).join(' ');
+    return [time+(f.parkingName?' · '+f.parkingName:''), spot].filter(Boolean);
+  },
+  watermarkOne(srcPath, lines) {
+    return new Promise((resolve)=>{
+      const fail=()=>resolve({ path: srcPath, watermarked: false });
+      try{
+        wx.getImageInfo({src:srcPath,success:(info)=>{
+          const query=wx.createSelectorQuery(); query.select('#watermarkCanvas').fields({node:true}).exec((res)=>{
+            if(!res||!res[0]||!res[0].node){fail();return;}
+            const canvas=res[0].node; const ctx=canvas.getContext('2d');
+            const scale=Math.min(1,1600/Math.max(info.width,info.height));
+            const w=Math.max(1,Math.round(info.width*scale)); const h=Math.max(1,Math.round(info.height*scale));
+            canvas.width=w; canvas.height=h;
+            const img=canvas.createImage();
+            img.onload=()=>{
+              try{
+                ctx.drawImage(img,0,0,w,h);
+                // 小图水印按比例缩小：字号随宽高缩放且水印条不超过图高 38%，不遮满小图
+                let fontSize=Math.round(Math.min(w*0.032, h*0.09));
+                fontSize=Math.max(8, Math.min(64, fontSize));
+                let lineH=Math.round(fontSize*1.45); const padX=Math.round(fontSize*0.7);
+                let barH=lineH*lines.length+Math.round(fontSize*0.8);
+                if (barH > h*0.38) {
+                  const scale=(h*0.38)/barH;
+                  fontSize=Math.max(6, Math.floor(fontSize*scale));
+                  lineH=Math.round(fontSize*1.45);
+                  barH=lineH*lines.length+Math.round(fontSize*0.8);
+                }
+                ctx.fillStyle='rgba(18,24,48,0.72)'; ctx.fillRect(0,h-barH,w,barH);
+                ctx.fillStyle='#ffffff'; ctx.font='600 '+fontSize+'px sans-serif'; ctx.textBaseline='middle';
+                lines.forEach((line,i)=>{ let text=line; while(text.length>4&&ctx.measureText(text).width>w-padX*2) text=text.slice(0,-2); if(text!==line) text+='…'; ctx.fillText(text,padX,h-barH+lineH*i+lineH/2+Math.round(fontSize*0.2)); });
+                wx.canvasToTempFilePath({canvas,fileType:'jpg',quality:0.92,success:(out)=>{
+                  photosUtil.persistPhotos([out.tempFilePath]).then((saved)=>{
+                    if(saved.length){ photosUtil.removePhotoFiles([srcPath]); resolve({ path: saved[0], watermarked: true }); } else fail();
+                  }).catch(fail);
+                },fail});
+              }catch(e){fail();}
+            };
+            img.onerror=fail; img.src=srcPath;
+          });
+        },fail});
+      }catch(e){fail();}
+    });
+  },
+  watermarkPhotos(paths) {
+    const lines=this.watermarkLines();
+    return paths.reduce((chain,p)=>chain.then((acc)=>this.watermarkOne(p,lines).then((out)=>acc.concat([out]))),Promise.resolve([]))
+      .then((results)=>({
+        paths: results.map((r)=>r.path),
+        failedCount: results.filter((r)=>!r.watermarked).length
+      }));
+  },
+
   addPhotos() {
     if (this.data.addingPhotos) return;
+    // 水印先填再拍 + 不可逆告知：名称/车位还没填时先提醒，填了也明示水印直接写进照片
+    const formNow = this.data.form || {};
+    const hasWatermarkInfo = !!(String(formNow.parkingName || '').trim() || formNow.floor || formNow.area || String(formNow.note || '').trim());
+    if (!hasWatermarkInfo && !this._watermarkPrompted) {
+      if (this._modalBusy) return;
+      this._modalBusy = true;
+      wx.showModal({
+        title: '先填停车场/车位再拍照',
+        content: '照片会把时间、停车场和车位水印直接写进图片，保存后不可去除。现在还没填停车场名称和车位，建议先填好再拍，水印才完整。',
+        confirmText: '先去填写',
+        cancelText: '直接拍照',
+        success: (res) => {
+          this._modalBusy = false;
+          if (res.confirm) return;
+          this._watermarkPrompted = true;
+          this.addPhotos();
+        },
+        fail: () => { this._modalBusy = false; }
+      });
+      return;
+    }
     const limit = this.data.photoLimit;
     const current = this.data.formPhotos.length;
     if (current >= limit) {
@@ -1110,7 +1348,9 @@ Page({
             wx.showLoading({ title: '保存照片中' });
             photosUtil
               .persistPhotos(tempPaths)
-              .then((savedPaths) => {
+              .then((persisted) => this.watermarkPhotos(persisted))
+              .then((wm) => {
+                const savedPaths = wm.paths;
                 wx.hideLoading();
                 this.setData({ addingPhotos: false });
                 if (session !== this._formSession || !this.data.formVisible) {
@@ -1125,7 +1365,9 @@ Page({
                   wx.showToast({ title: savedPaths.length ? '照片已达上限' : '照片保存失败，请重试', icon: 'none' });
                   return;
                 }
-                if (accepted.length < tempPaths.length) {
+                if (wm.failedCount > 0) {
+                  wx.showToast({ title: wm.failedCount + ' 张照片水印添加失败，已保存原图', icon: 'none', duration: 2600 });
+                } else if (accepted.length < tempPaths.length) {
                   wx.showToast({ title: '部分照片保存失败，已保存 ' + accepted.length + ' 张', icon: 'none' });
                 }
                 this._formAddedPhotos = this._formAddedPhotos.concat(accepted);
@@ -1181,13 +1423,23 @@ Page({
   },
 
   saveRecord() {
+    if (this._saveBusy) return;
+    if (this.data.addingPhotos) {
+      wx.showToast({ title: '照片还在保存中，请稍后再保存停车位置', icon: 'none' });
+      return;
+    }
+    this._saveBusy = true;
     try {
       this._saveRecordImpl();
     } catch (e) {
       console.error('saveRecord failed', e);
       this._modalBusy = false;
       this.setData({ saving: false });
-      wx.showToast({ title: '保存失败，请重试', icon: 'none' });
+      wx.showToast({ title: (e && e.userMessage) || '保存失败，请重试', icon: 'none' });
+    } finally {
+      // 同步校验失败/保存完成都释放；冲突确认弹窗期间由 _modalBusy 继续防重
+      if (!this._modalBusy) this._saveBusy = false;
+      else this._saveBusy = false;
     }
   },
 
@@ -1233,6 +1485,10 @@ Page({
       }
       chargingFee = Math.round(chargingFee * 100) / 100;
     }
+    let idleFeeRate=null, idleFeeFreeMinutes=null;
+    if(chargingOn){ const idle=validateIdleFeeForm(this.data.formIdleFeeRate,this.data.formIdleFeeFreeMinutes);
+      if(!idle.ok){wx.showToast({title:idle.error,icon:'none'});return;}
+      idleFeeRate=idle.idleFeeRate; idleFeeFreeMinutes=idle.idleFeeFreeMinutes; }
     if (chargingOn) {
       chargingStartedAt = parseStartDateTime(this.data.formChargingDate, this.data.formChargingTime);
       if (chargingStartedAt === null) {
@@ -1318,6 +1574,7 @@ Page({
       chargingStatus: chargingOn ? this.data.formChargingStatus : '',
       chargingSpeed: chargingOn ? this.data.formChargingSpeed : '',
       chargingFee: chargingOn ? chargingFee : null,
+      idleFeeRate: chargingOn ? idleFeeRate : null, idleFeeUnit: this.data.formIdleFeeUnit==='hour'?'hour':'minute', idleFeeFreeMinutes: chargingOn ? idleFeeFreeMinutes : null,
       chargingPileNote: chargingOn ? String(this.data.formChargingPileNote || '').trim() : '',
       chargingStartedAt: chargingOn ? chargingStartedAt : null,
       chargingEndedAt: null,
@@ -1333,13 +1590,13 @@ Page({
     // 绑定停车费规则：选中/自动识别的常用停车场优先，手动填写同名也匹配；
     // 保存时锁定费率快照，之后改规则不影响这条记录。无绑定则走设置页全局规则。
     const favorites = store.getFavorites();
-    const candidateNames = [record.parkingName, record.locationName];
-    let boundFavorite = null;
-    if (this.data.formFavoriteId) {
-      const picked = favorites.find((f) => f.id === this.data.formFavoriteId);
-      if (picked && store.findFavoriteByName([picked], candidateNames)) boundFavorite = picked;
-    }
-    if (!boundFavorite) boundFavorite = store.findFavoriteByName(favorites, candidateNames);
+    // 绑定优先级：formFavoriteId > 停车场名 > 定位名（改名时 id 已在输入时清除）
+    let boundFavorite = this.data.formFavoriteId
+      ? favorites.find((x) => x.id === this.data.formFavoriteId) || null : null;
+    if (!boundFavorite && record.parkingName) boundFavorite = favorites.find((x) => String(x.name || '').trim() === record.parkingName) || null;
+    if (!boundFavorite && record.locationName) boundFavorite = favorites.find((x) => String(x.name || '').trim() === record.locationName) || null;
+    // 绑定停车场消失时保留记录原关门快照，不悄悄清掉提醒
+    record.closingTime = boundFavorite ? (boundFavorite.closingTime || '') : ((existing && existing.closingTime) || '');
     if (chargeType === 'paid') {
       // 保存规则快照：表单填写优先，缺项回退常用停车场规则，再回退已保存全局规则；都没填不估算
       const favRule = boundFavorite ? store.normalizeFeeRule(boundFavorite.feeRule) : { freeMinutes: null, hourlyFee: null, capFee: null };
@@ -1373,7 +1630,7 @@ Page({
       store.upsertRecord(record);
     } catch (e) {
       this.setData({ saving: false });
-      wx.showToast({ title: '保存失败，本地空间可能不足', icon: 'none' });
+      wx.showToast({ title: (e && e.userMessage) || '保存失败，本地空间可能不足', icon: 'none' });
       return;
     }
     // 保存成功后，删除编辑时被移除的原有照片文件
@@ -1387,6 +1644,8 @@ Page({
     this._favoriteBring = null;
     this._autoDismissedFavoriteId = '';
     this._vehicleConflictConfirmedKey = '';
+    this._watermarkPrompted = false;
+    this.resetFormState();
     this.refresh({ saving: false, formVisible: false, editingId: '', selectedId: record.id, shareConfirmVisible: false });
     // 彩蛋庆祝（合并成一条横幅，不叠弹窗）：新省份/图鉴10个带烟花
     const afterRecords = store.loadRecords();
@@ -1442,6 +1701,60 @@ Page({
     }
   },
 
+  navigateToPlace(e) {
+    const id = e.currentTarget.dataset.id;
+    const place = store.getPlaces().find((x) => x.id === id);
+    if (!place || !geo.isValidLocation(place.latitude, place.longitude)) {
+      wx.showToast({ title: '这个地点没有位置，请到设置里重新选点', icon: 'none' });
+      this.refresh();
+      return;
+    }
+    wx.openLocation({
+      latitude: Number(place.latitude), longitude: Number(place.longitude),
+      name: place.name || '常用地点', address: place.address || '', scale: 16,
+      fail: () => wx.showToast({ title: '打开地图失败，请重试', icon: 'none' })
+    });
+  },
+
+  navigateToFavorite(e) {
+    const id = e.currentTarget.dataset.id;
+    const fav = store.getFavorites().find((x) => x.id === id);
+    if (!fav || !geo.isValidLocation(fav.latitude, fav.longitude)) {
+      wx.showToast({ title: '这个停车场还没绑定位置，请到设置里绑定', icon: 'none' });
+      this.refresh();
+      return;
+    }
+    wx.openLocation({
+      latitude: Number(fav.latitude), longitude: Number(fav.longitude),
+      name: fav.name || '常用停车场', address: fav.address || '', scale: 16,
+      fail: () => wx.showToast({ title: '打开地图失败，请重试', icon: 'none' })
+    });
+  },
+
+  goAddPlace() {
+    if (this._navBusy) return;
+    this._navBusy = true;
+    wx.navigateTo({ url: '/pages/place-edit/place-edit', complete: () => { setTimeout(() => { this._navBusy = false; }, 600); } });
+  },
+
+  goGarage() {
+    if (this._navBusy) return;
+    this._navBusy = true;
+    wx.navigateTo({ url: '/pages/garage/garage', complete: () => { setTimeout(() => { this._navBusy = false; }, 600); } });
+  },
+
+  openPayQr() {
+    const url = this.data.selected && this.data.selected.payQrPhoto;
+    if (!url) {
+      wx.showToast({ title: '这个停车场还没存缴费码，可到常用停车场里添加', icon: 'none' });
+      return;
+    }
+    wx.previewImage({
+      current: url, urls: [url],
+      fail: () => wx.showToast({ title: '缴费码图片打开失败，可能已被删除，请重新收藏', icon: 'none' })
+    });
+  },
+
   navigateToCar() {
     const r = this.data.selected;
     if (!r) return;
@@ -1475,7 +1788,7 @@ Page({
         try {
           ended = store.endRecord(r.id);
         } catch (e) {
-          wx.showToast({ title: '结束停车失败，本地空间可能不足，请重试', icon: 'none' });
+          wx.showToast({ title: (e && e.userMessage) || '结束停车失败，本地空间可能不足，请重试', icon: 'none' });
           this.refresh();
           return;
         }
@@ -1492,7 +1805,7 @@ Page({
           cancelText: '撤销结束',
           success: (m) => {
             if (m.cancel) {
-              try { store.reopenRecord(r.id); } catch (e) { wx.showToast({ title: '撤销失败，请重试', icon: 'none' }); return; }
+              try { store.reopenRecord(r.id); } catch (e) { wx.showToast({ title: (e && e.userMessage) || '撤销失败，请重试', icon: 'none' }); return; }
               this.refresh({ selectedId: r.id });
               wx.showToast({ title: '已恢复正在停车', icon: 'success' });
             }
@@ -1520,11 +1833,17 @@ Page({
           this.refresh({ selectedId: '' });
           return;
         }
+        let removed = false;
         try {
-          store.deleteRecord(r.id);
+          removed = store.deleteRecord(r.id);
         } catch (e) {
-          wx.showToast({ title: '删除失败，本地空间可能不足，请重试', icon: 'none' });
+          wx.showToast({ title: (e && e.userMessage) || '删除失败，本地空间可能不足，请重试', icon: 'none' });
           this.refresh();
+          return;
+        }
+        if (!removed) {
+          wx.showToast({ title: '记录已不存在，请刷新后重试', icon: 'none' });
+          this.refresh({ selectedId: '' });
           return;
         }
         photosUtil.removeUnreferencedPhotoFiles(r.photos || [], store.loadRecords());

@@ -17,3 +17,15 @@
 .chip-row-quick .chip-sm { flex: 1 1 0; min-width: 0; padding: 4rpx 0; font-size: 26rpx; white-space: nowrap; }
 
 .note-label { margin-top: 20rpx; }
+
+.closing-row { display: flex; align-items: stretch; gap: 16rpx; width: 100%; min-width: 0; }
+.closing-picker { flex: 1 1 0; min-width: 0; }
+.picker-input { display: flex; align-items: center; justify-content: center; text-align: center; }
+.closing-empty { color: #a7aebc; font-size: 28rpx; }
+.closing-clear { flex: 0 0 150rpx; width: 150rpx; max-width: 150rpx; margin: 0; }
+
+.payqr-add { width: 100%; }
+.payqr-row { display: flex; gap: 18rpx; align-items: stretch; }
+.payqr-thumb { flex: 0 0 200rpx; width: 200rpx; height: 200rpx; border-radius: 16rpx; border: 2rpx solid #e3e7f0; background: #ffffff; box-sizing: border-box; }
+.payqr-actions { flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; gap: 12rpx; justify-content: center; }
+.payqr-actions .small-btn { width: 100%; margin: 0; }

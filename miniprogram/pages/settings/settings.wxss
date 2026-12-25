@@ -220,3 +220,5 @@
   white-space: nowrap;
 }
 .eggs-entry-right .list-arrow { margin-left: 0; }
+
+.storage-warning { background:#fff3e0; border:2rpx solid #f0c48c; color:#8a5a00; border-radius:14rpx; padding:18rpx 22rpx; font-size:26rpx; line-height:1.5; margin-bottom:20rpx; word-break:break-word; }

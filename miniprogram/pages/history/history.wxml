@@ -1,4 +1,5 @@
 <view class="container">
+  <view class="storage-warning" wx:if="{{storageWarning}}">{{storageWarning}}</view>
   <view class="search-row" wx:if="{{allRecords.length || activeRecords.length}}">
     <input class="field-input search-input" placeholder-class="input-placeholder" placeholder="搜索停车场/车位/备注（含正在停车）" value="{{keyword}}" bindinput="onSearchInput" confirm-type="search" />
     <view class="search-clear" wx:if="{{keyword}}" bindtap="clearSearch">清除</view>
@@ -117,9 +118,9 @@
     </view>
 
     <view class="pagination" wx:if="{{totalPages > 1}}">
-      <button class="btn-ghost page-btn {{page <= 1 ? 'page-btn-disabled' : ''}}" bindtap="prevPage">上一页</button>
+      <button class="btn-ghost page-btn {{page <= 1 ? 'page-btn-disabled' : ''}}" disabled="{{page <= 1}}" bindtap="prevPage">上一页</button>
       <view class="page-info">第 {{page}} / {{totalPages}} 页 · 共 {{totalCount}} 条</view>
-      <button class="btn-ghost page-btn {{page >= totalPages ? 'page-btn-disabled' : ''}}" bindtap="nextPage">下一页</button>
+      <button class="btn-ghost page-btn {{page >= totalPages ? 'page-btn-disabled' : ''}}" disabled="{{page >= totalPages}}" bindtap="nextPage">下一页</button>
     </view>
     <button class="btn-danger clear-btn" bindtap="clearAll">清空全部历史记录</button>
   </block>

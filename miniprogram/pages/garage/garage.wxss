@@ -3,6 +3,8 @@
 .item-main { flex: 1 1 0; min-width: 0; overflow: hidden; }
 .item-title { font-weight: 700; line-height: 1.35; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .item-sub { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.item-note { white-space: normal; overflow: visible; text-overflow: clip; word-break: break-word; line-height: 1.5; }
+.storage-warning { background:#fff3e0; border:2rpx solid #f0c48c; color:#8a5a00; border-radius:14rpx; padding:18rpx 22rpx; font-size:26rpx; line-height:1.5; margin-bottom:20rpx; word-break:break-word; }
 .mini-btn { flex: 0 0 108rpx; width: 108rpx; min-width: 108rpx; max-width: 108rpx; min-height: 88rpx; padding: 0; font-size: 26rpx; white-space: nowrap; }
 .add-btn { width: 100%; margin-top: 16rpx; }
 
@@ -10,3 +12,12 @@
 .item-location-bound { color: #2e7d32; }
 
 .empty-tip { padding: 8rpx 0 4rpx; }
+.item-easy { color: #b26a00; background: #fff6e5; border: 2rpx solid #f3ddae; border-radius: 10rpx; padding: 6rpx 14rpx; font-size: 25rpx; margin-top: 8rpx; display: inline-block; }
+
+.item-payqr { color: #2e7d32; background: #eaf7ee; border: 2rpx solid #bfe6cc; border-radius: 10rpx; padding: 6rpx 14rpx; font-size: 25rpx; margin-top: 8rpx; display: inline-block; }
+.place-item { padding: 18rpx 0; border-bottom: 2rpx solid #eef0f5; margin-bottom: 8rpx; }
+.place-kind { margin-left: 12rpx; padding: 2rpx 14rpx; border-radius: 999rpx; background: #eef1fe; color: #4f6df5; font-size: 23rpx; font-weight: 600; vertical-align: 3rpx; }
+.place-actions { display: flex; gap: 12rpx; margin-top: 14rpx; }
+.place-actions .mini-btn { flex: 1 1 0; width: auto; min-width: 0; max-width: none; }
+
+.item-easy, .item-payqr { max-width: 100%; box-sizing: border-box; word-break: break-word; line-height: 1.5; }

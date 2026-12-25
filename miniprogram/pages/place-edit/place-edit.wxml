@@ -1,0 +1,23 @@
+<view class="container">
+  <view class="card">
+    <view class="card-title">{{form.id ? '编辑常用地点' : '添加常用地点'}}</view>
+    <view class="muted desc">保存家、公司等常去地点，首页点一下就能打开地图导航过去。只存手机本地。</view>
+    <view class="field">
+      <view class="field-label">地点类型</view>
+      <view class="kind-row">
+        <view wx:for="{{kinds}}" wx:key="kind" class="kind-option {{form.kind === item.kind ? 'kind-active' : ''}}" data-kind="{{item.kind}}" bindtap="selectKind">{{item.label}}</view>
+      </view>
+    </view>
+    <view class="field">
+      <view class="field-label">地点名称</view>
+      <input class="field-input" placeholder-class="input-placeholder" placeholder="如：家 / 公司 / 孩子学校" value="{{form.name}}" bindinput="onNameInput" maxlength="20" />
+    </view>
+    <view class="field">
+      <view class="field-label">位置</view>
+      <view class="muted desc">{{locationText}}</view>
+      <button class="btn-soft choose-btn" bindtap="chooseOnMap" loading="{{choosing}}">{{form.latitude !== null ? '重新地图选点' : '地图选点'}}</button>
+    </view>
+    <button class="btn-soft save-btn" bindtap="savePlace" loading="{{saving}}">{{form.id ? '保存地点修改' : '添加常用地点'}}</button>
+    <button class="btn-ghost save-btn" bindtap="goBack" disabled="{{saving}}">取消</button>
+  </view>
+</view>

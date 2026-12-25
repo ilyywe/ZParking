@@ -2,7 +2,7 @@ const store = require('../../utils/store');
 const geo = require('../../utils/geo');
 const { ensurePrivacyAuthorize, classifyError } = require('../../utils/privacy');
 const { formatDuration, freeTimeStatus, calcFee, formatMoney } = require('../../utils/time');
-const { spotDisplayText, chargingInfo } = require('../../utils/features');
+const { spotDisplayText, chargingInfo, closingWarning, payQrForRecord } = require('../../utils/features');
 const eggs = require('../../utils/eggs');
 
 /** 标注图标识：文件名带 _annotated 标记，或记录 annotatedPhotos 列表命中（旧标注图靠后者）。 */
@@ -31,6 +31,8 @@ Page({
     freeState: '',
     chargingText: '',
     chargingWarningText: '',
+    closingWarningText: '',
+    payQrPhoto: '',
     chargingFeeText: '',
     chargingStatus: '',
     canCopySpot: false,
@@ -74,7 +76,7 @@ Page({
       this.setData({
         record: null, hasLocation: false, distanceText: '', directionText: '',
         hasDirection: false, compassUnavailable: false, locationNote: '', locating: false,
-        locationAccuracyText: '', locationUpdatedText: '', nearTip: '', heartText: '', luckySpot: '', crossYearText: '', nightMode: eggs.isNight(), stars: eggs.isNight() ? STARS : []
+        locationAccuracyText: '', locationUpdatedText: '', nearTip: '', heartText: '', luckySpot: '', crossYearText: '', closingWarningText: '', payQrPhoto: '', nightMode: eggs.isNight(), stars: eggs.isNight() ? STARS : []
       });
       return false;
     }
@@ -89,7 +91,8 @@ Page({
       spotBig: spotDisplayText(record) || '未填写车位信息',
       canCopySpot: !!spotDisplayText(record),
       luckySpot: eggs.luckySpotOf(record),
-      crossYearText: eggs.crossYearText(record)
+      crossYearText: eggs.crossYearText(record),
+      payQrPhoto: payQrForRecord(record, store.getFavorites())
     });
     this.refreshTime();
     return true;
@@ -149,6 +152,7 @@ Page({
       freeState: free.state,
       chargingText: chargingInfo(r).text,
       chargingWarningText: chargingInfo(r).warningText,
+      closingWarningText: closingWarning(r, store.getFavorites()),
       chargingFeeText: chargingInfo(r).chargingFeeText,
       chargingStatus: chargingInfo(r).status,
       heartText: (() => { const h = eggs.heartEgg(r.createdAt); if (h) eggs.markSeen('heart:' + h.minutes); return h ? h.text : ''; })(),
@@ -287,8 +291,10 @@ Page({
   },
 
   toggleRecordChargingStatus() {
+    if (this._chargingBusy) return;
     const r = this.data.record;
     if (!r || !this.data.chargingStatus) return;
+    this._chargingBusy = true;
     const latest = store.getRecordById(r.id);
     if (!latest || latest.status !== 'active') { this.reloadRecord(); return; }
     const wasWaiting = latest.chargingStatus === 'waiting';
@@ -299,9 +305,11 @@ Page({
     try {
       store.upsertRecord(latest);
     } catch (e) {
-      wx.showToast({ title: '保存失败，本地空间可能不足', icon: 'none' });
+      this._chargingBusy = false;
+      wx.showToast({ title: (e && e.userMessage) || '保存失败，本地空间可能不足', icon: 'none' });
       return;
     }
+    this._chargingBusy = false;
     this.reloadRecord();
     wx.showToast({ title: wasWaiting ? '已开始充电' : toFull ? '已标为已充满' : '已恢复充电中', icon: 'success' });
   },
@@ -332,7 +340,7 @@ Page({
         try {
           ended = store.endRecord(r.id);
         } catch (e) {
-          wx.showToast({ title: '结束停车失败，本地空间可能不足，请重试', icon: 'none' });
+          wx.showToast({ title: (e && e.userMessage) || '结束停车失败，本地空间可能不足，请重试', icon: 'none' });
           this.reloadRecord();
           return;
         }
@@ -349,7 +357,7 @@ Page({
           cancelText: '撤销结束',
           success: (m) => {
             if (m.cancel) {
-              try { store.reopenRecord(r.id); } catch (e) { wx.showToast({ title: '撤销失败，请重试', icon: 'none' }); return; }
+              try { store.reopenRecord(r.id); } catch (e) { wx.showToast({ title: (e && e.userMessage) || '撤销失败，请重试', icon: 'none' }); return; }
               wx.showToast({ title: '已恢复正在停车', icon: 'success' });
               this.reloadRecord();
               return;
@@ -369,6 +377,15 @@ Page({
       fail: () => { this._modalBusy = false; }
     });
   },
+  openPayQr() {
+    const url = this.data.payQrPhoto;
+    if (!url) return;
+    wx.previewImage({
+      current: url, urls: [url],
+      fail: () => wx.showToast({ title: '缴费码图片打开失败，可能已被删除，请重新收藏', icon: 'none' })
+    });
+  },
+
   navigateToCar() {
     const r = this.data.record;
     if (!r || !geo.isValidLocation(r.latitude, r.longitude)) {

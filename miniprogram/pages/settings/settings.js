@@ -13,17 +13,26 @@ Page({
     historyCount: 0,
     vehicleCount: 0,
     favoriteCount: 0,
+    placeCount: 0,
     feeDirty: false,
     feeLocked: false,
     feeEditing: false,
     backupHint: '',
     eggUnlocked: 0,
-    eggTotal: 0
+    eggTotal: 0,
+    storageWarning: ''
   },
   _navBusy: false,
   _modalBusy: false,
 
   onShow() {
+    // 跨 tab 清除/导入后，旧的未保存费率草稿失效，清掉脏表单按新数据回填
+    const epoch = store.getDataEpoch();
+    if (this._dataEpoch !== undefined && epoch !== this._dataEpoch && (this.data.feeDirty || this.data.feeEditing)) {
+      this.setData({ feeDirty: false, feeEditing: false });
+      wx.showToast({ title: '数据已更新，未保存的规则草稿已清除', icon: 'none' });
+    }
+    this._dataEpoch = epoch;
     this.refresh();
   },
 
@@ -48,11 +57,13 @@ Page({
         return { eggUnlocked: a.totalUnlocked, eggTotal: a.totalAll }; })(),
       vehicleCount: store.getVehicles().length,
       favoriteCount: store.getFavorites().length,
+      placeCount: store.getPlaces().length,
+      storageWarning: store.getDataHealth().warning,
       backupHint: (() => {
         const total = store.getActiveRecords().length + store.getHistoryRecords().length;
         if (!total) return '';
         let last = 0;
-        try { last = Number(wx.getStorageSync('zparking_last_backup_at')) || 0; } catch (e) {}
+        last = store.getLastBackupAt();
         if (!last) return '还没有导出过备份，换机或清数据会丢记录，建议先备份一次。';
         const days = Math.floor((Date.now() - last) / 86400000);
         return days >= 30 ? '上次备份已超过30天，建议再导出一次。' : '';
@@ -104,7 +115,7 @@ Page({
     if (nums[1] !== null) settings.hourlyFee = Math.round(nums[1] * 100) / 100;
     if (nums[2] !== null) settings.capFee = Math.round(nums[2] * 100) / 100;
     try { store.saveFeeSettings(settings); }
-    catch (e) { wx.showToast({ title: '保存失败，请重试', icon: 'none' }); return; }
+    catch (e) { wx.showToast({ title: (e && e.userMessage) || '保存失败，请重试', icon: 'none' }); return; }
     const allEmpty = raw.every((v) => v === '');
     this.setData({ feeDirty: false, feeEditing: false });
     this.refresh();
@@ -120,7 +131,7 @@ Page({
     this._modalBusy = true;
     wx.showModal({
       title: '清除全部本地数据',
-      content: '将删除全部停车记录、历史记录、照片（含标注图）、车辆、常用停车场和停车费规则，无法恢复，确定清除吗？',
+      content: '将删除全部停车记录、历史记录、照片（含标注图和缴费码）、车辆、常用停车场、常用地点和停车费规则，无法恢复，确定清除吗？',
       confirmText: '全部清除',
       confirmColor: '#d64545',
       cancelText: '取消',
@@ -129,12 +140,14 @@ Page({
         if (!res.confirm) return;
         let records;
         try { records = store.clearAllData(); }
-        catch (e) { wx.showToast({ title: '清除失败，请重试', icon: 'none' }); return; }
+        catch (e) { wx.showToast({ title: (e && e.userMessage) || '清除失败，请重试', icon: 'none' }); return; }
+        this._dataEpoch = store.getDataEpoch();
         const allPhotos = [];
         records.forEach((r) => (r.photos || []).forEach((p) => allPhotos.push(p)));
         photosUtil.removePhotoFiles(allPhotos);
         // 全部清除已确认：扫描照片目录删光残留孤儿文件（含未登记的标注图）
         photosUtil.cleanupOrphanPhotoFiles([], { allowEmpty: true });
+        photosUtil.cleanupOrphanPayQrFiles([], { allowEmpty: true });
         try { wx.getFileSystemManager().unlinkSync(wx.env.USER_DATA_PATH + '/zparking-backup.json'); } catch (e) {}
         this.setData({ feeDirty: false, feeEditing: false });
         this.refresh();

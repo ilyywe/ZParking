@@ -22,7 +22,8 @@ Page({
     shareExpired: false,
     shareExpireText: '',
     shareTimeUnknown: false,
-    shareConfirmVisible: false
+    shareConfirmVisible: false,
+    isEmptyShare: false
   },
 
   _timer: null,
@@ -31,8 +32,11 @@ Page({
   onLoad(options) {
     const info = parseShareQuery(options);
     this._sharedAt = parseSharedAt(options && options.st);
+    const isEmptyShare = !info.parkingName && !info.spotText && !info.hasLocation &&
+      !info.createdAt && !info.vehicleText && !info.address && !info.chargingText;
     this.setData({
       info,
+      isEmptyShare,
       createdText: info.createdAt ? formatDateTime(info.createdAt) : '',
       sharedAtText: this._sharedAt ? formatDateTime(this._sharedAt) : '',
       markers: info.hasLocation
@@ -101,7 +105,7 @@ Page({
   },
 
   openShareConfirm() {
-    if (!this.data.info) return;
+    if (!this.data.info || this.data.isEmptyShare) return;
     this.setData({ shareConfirmVisible: true });
   },
   closeShareConfirm() {

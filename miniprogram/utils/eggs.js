@@ -694,8 +694,27 @@ function buildEggAtlas(records, favorites, nowTs) {
 }
 
 
+/** 备份同步：导出当前彩蛋状态（只含 seen 时间表）。 */
+function exportState() {
+  const state = loadState();
+  return { seen: Object.assign({}, state.seen || {}) };
+}
+/** 备份导入：用备份的彩蛋状态覆盖（调用方已做白名单校验）；null 表示旧备份无此项，保留当前。 */
+function importState(state) {
+  if (!state || typeof state !== 'object' || !state.seen || typeof state.seen !== 'object') return false;
+  memoryState = { seen: Object.assign({}, state.seen) };
+  try {
+    if (typeof wx !== 'undefined' && wx && typeof wx.setStorageSync === 'function') {
+      wx.setStorageSync(EGGS_KEY, memoryState);
+    }
+  } catch (err) { return false; }
+  return true;
+}
+
 module.exports = {
   EGGS_KEY,
+  exportState,
+  importState,
   markSeen,
   hasSeen,
   hasSeenPrefix,

@@ -6,7 +6,7 @@
  * 进行中记录才按已锁定快照（无快照旧记录按已保存全局）实时估算。
  */
 const { calcFee, nullableNumber, parseTimestamp } = require('./time');
-const { chargingMinutes } = require('./features');
+const { chargingMinutes, idleFeeInfo } = require('./features');
 
 const MAX_FEE_SNAPSHOT = 1000000;
 const MAX_DURATION_MINUTES = 10 * 366 * 1440;
@@ -104,7 +104,7 @@ function buildStats(historyRecords, feeSettings) {
       monthMap.set(key, {
         key,
         label: d.getFullYear() + '年' + (d.getMonth() + 1) + '月',
-        count: 0, minutes: 0, fee: 0, hasFee: false, chargingCount: 0, chargingMinutes: 0, chargingFee: 0
+        count: 0, minutes: 0, fee: 0, hasFee: false, chargingCount: 0, chargingMinutes: 0, chargingFee: 0, idleFee: 0
       });
     }
     const rawFee = recordFee(r, feeSettings);
@@ -118,6 +118,7 @@ function buildStats(historyRecords, feeSettings) {
       month.chargingMinutes += chargingMinutes(r);
       const cf = nullableNumber(r.chargingFee, 100000);
       if (cf !== null) month.chargingFee += cf;
+      const idle=idleFeeInfo(r); if(idle.fee!==null) month.idleFee+=idle.fee;
     }
     if (rawFee !== null) { month.fee += fee; month.hasFee = true; }
 
@@ -126,7 +127,7 @@ function buildStats(historyRecords, feeSettings) {
     const place = placeMap.get(name);
     place.count += 1;
     const vName = String(r.vehicleName || '').trim() || '未选车辆';
-    if (!vehicleMap.has(vName)) vehicleMap.set(vName, { name: vName, count: 0, minutes: 0, chargingCount: 0, chargingMinutes: 0, chargingFee: 0 });
+    if (!vehicleMap.has(vName)) vehicleMap.set(vName, { name: vName, count: 0, minutes: 0, chargingCount: 0, chargingMinutes: 0, chargingFee: 0, idleFee: 0 });
     const veh = vehicleMap.get(vName);
     veh.count += 1;
     veh.minutes += Math.max(0, recordMinutes(r) || 0);
@@ -135,6 +136,7 @@ function buildStats(historyRecords, feeSettings) {
       veh.chargingMinutes += chargingMinutes(r);
       const cf2 = nullableNumber(r.chargingFee, 100000);
       if (cf2 !== null) veh.chargingFee += cf2;
+      const idle2=idleFeeInfo(r); if(idle2.fee!==null) veh.idleFee+=idle2.fee;
     }
     if (rawFee !== null) { place.fee += fee; place.hasFee = true; }
   });
@@ -150,9 +152,9 @@ function buildStats(historyRecords, feeSettings) {
     })
     .sort((a, b) => b.count - a.count || b.fee - a.fee)
     .slice(0, 5);
-  months.forEach((m) => { m.chargingFee = Math.round(m.chargingFee * 100) / 100; });
+  months.forEach((m) => { m.chargingFee = Math.round(m.chargingFee * 100) / 100; m.idleFee=Math.round((m.idleFee||0)*100)/100; });
   const byVehicle = Array.from(vehicleMap.values())
-    .map((v) => { v.chargingFee = Math.round(v.chargingFee * 100) / 100; return v; })
+    .map((v) => { v.chargingFee = Math.round(v.chargingFee * 100) / 100; v.idleFee=Math.round((v.idleFee||0)*100)/100; return v; })
     .sort((a, b) => b.count - a.count);
   return { months, topPlaces, byVehicle };
 }
@@ -214,4 +216,81 @@ function buildAtlas(records, favorites, nowTs) {
   };
 }
 
-module.exports = { buildStats, buildAtlas, recordFee, recordMinutes, monthKey };
+/**
+ * 历史停车热力图：按停车开始时间统计 星期（周一至周日）× 时段。
+ * 时段：凌晨0-6 / 上午6-11 / 中午11-14 / 下午14-18 / 晚上18-22 / 深夜22-24。
+ * 返回 { total, max, buckets:[{label,range,total}], rows:[{label,total,cells:[{count,level}]}],
+ *        peak:{weekday,bucket,count}|null, peakWeekday, peakBucket }
+ * level 0-4 按占最大值比例分档；时间无效记录不计。
+ */
+const HEAT_BUCKETS = [
+  { label: '凌晨', range: '0-6点', from: 0, to: 6 },
+  { label: '上午', range: '6-11点', from: 6, to: 11 },
+  { label: '中午', range: '11-14点', from: 11, to: 14 },
+  { label: '下午', range: '14-18点', from: 14, to: 18 },
+  { label: '晚上', range: '18-22点', from: 18, to: 22 },
+  { label: '深夜', range: '22-24点', from: 22, to: 24 }
+];
+const HEAT_WEEKDAYS = ['周一', '周二', '周三', '周四', '周五', '周六', '周日'];
+
+function buildHeatmap(records) {
+  const grid = HEAT_WEEKDAYS.map(() => HEAT_BUCKETS.map(() => 0));
+  let total = 0;
+  (Array.isArray(records) ? records : []).forEach((r) => {
+    if (!r || typeof r !== 'object') return;
+    const ts = validTimestamp(r.createdAt);
+    if (ts === null) return;
+    const d = new Date(ts);
+    const row = (d.getDay() + 6) % 7; // 周一=0
+    const hour = d.getHours();
+    const col = HEAT_BUCKETS.findIndex((b) => hour >= b.from && hour < b.to);
+    if (col < 0) return;
+    grid[row][col] += 1;
+    total += 1;
+  });
+  let max = 0;
+  grid.forEach((row) => row.forEach((c) => { if (c > max) max = c; }));
+  const levelOf = (c) => {
+    if (!c || !max) return 0;
+    const ratio = c / max;
+    let level = ratio >= 0.85 ? 4 : ratio >= 0.6 ? 3 : ratio >= 0.35 ? 2 : 1;
+    // 色阶不夸大：只停过 1 次不染最深色，2 次最高 3 档；最大值本身仍为最深档（max>=3 时）
+    if (c === 1) level = Math.min(level, 2);
+    else if (c === 2) level = Math.min(level, 3);
+    if (c === max && max >= 3) level = 4;
+    return level;
+  };
+  const peaks = [];
+  const rows = HEAT_WEEKDAYS.map((label, i) => {
+    const cells = grid[i].map((count, j) => {
+      if (count > 0 && count === max) {
+        peaks.push({ weekday: label, bucket: HEAT_BUCKETS[j].label, range: HEAT_BUCKETS[j].range, count });
+      }
+      return { count, level: levelOf(count), weekday: label, bucket: HEAT_BUCKETS[j].label, range: HEAT_BUCKETS[j].range };
+    });
+    return { label, total: cells.reduce((s, c) => s + c.count, 0), cells };
+  });
+  const buckets = HEAT_BUCKETS.map((b, j) => ({
+    label: b.label, range: b.range,
+    total: grid.reduce((s, row) => s + row[j], 0)
+  }));
+  const peak = peaks.length ? peaks[0] : null;
+  const maxRowTotal = total ? Math.max.apply(null, rows.map((r) => r.total)) : 0;
+  const maxBucketTotal = total ? Math.max.apply(null, buckets.map((b) => b.total)) : 0;
+  const peakWeekdays = total ? rows.filter((r) => r.total === maxRowTotal) : [];
+  const peakBuckets = total ? buckets.filter((b) => b.total === maxBucketTotal) : [];
+  const peakWeekday = peakWeekdays.length ? peakWeekdays[0] : null;
+  const peakBucket = peakBuckets.length ? peakBuckets[0] : null;
+  // 并列峰值如实列出（最多列 4 个，其余用「等 N 处」），不冒充唯一最常停
+  const peakText = !peaks.length ? '' : peaks.length === 1
+    ? '最常停：' + peaks[0].weekday + peaks[0].bucket + '（' + peaks[0].range + '），' + peaks[0].count + ' 次。'
+    : '并列最常停：' + peaks.slice(0, 4).map((p) => p.weekday + p.bucket).join('、') +
+      (peaks.length > 4 ? ' 等 ' + peaks.length + ' 处' : '') + '，各 ' + max + ' 次。';
+  const peakSummaryText = !total ? '' :
+    '· ' + peakWeekdays.map((r) => r.label).join('、') + (peakWeekdays.length > 1 ? '并列' : '') +
+    '停最多（' + maxRowTotal + '次）· ' + peakBuckets.map((b) => b.label).join('、') +
+    (peakBuckets.length > 1 ? '并列' : '') + '最常停（' + maxBucketTotal + '次）';
+  return { total, max, buckets, rows, peak, peaks, peakText, peakWeekday, peakWeekdays, peakBucket, peakBuckets, peakSummaryText };
+}
+
+module.exports = { buildStats, buildAtlas, buildHeatmap, recordFee, recordMinutes, monthKey };

@@ -1,4 +1,5 @@
 <view class="container">
+  <view class="storage-warning" wx:if="{{storageWarning}}">{{storageWarning}}</view>
   <!-- 节日彩蛋：只在节日当天，粒子不挡操作且下落后淡出 -->
   <view class="festival-layer festival-theme-{{festival.theme}}" wx:if="{{festival}}">
     <view class="festival-moon" wx:if="{{festival.theme === 'moon'}}"><view class="festival-moon-halo"></view></view>
@@ -69,6 +70,8 @@
     <view class="detail-title">{{selected.title}}</view>
     <view class="detail-spot" wx:if="{{selected.spotText}}">{{selected.spotText}}<text class="lucky-badge" wx:if="{{selected.luckySpot}}"><text class="lucky-spark">★</text>好车位 {{selected.luckySpot}}</text><text class="cross-year-badge" wx:if="{{selected.crossYearText}}">{{selected.crossYearText}}</text></view>
     <view class="detail-spot muted-spot" wx:else>未填写车位信息<text class="cross-year-badge" wx:if="{{selected.crossYearText}}">{{selected.crossYearText}}</text></view>
+
+    <view class="closing-warning" wx:if="{{selected.closingWarningText}}">{{selected.closingWarningText}}</view>
 
     <view class="detail-rows">
       <view class="detail-row">
@@ -149,6 +152,7 @@
       <button class="btn-ghost action-btn" bindtap="startEdit">编辑信息</button>
       <button class="btn-ghost action-btn" bindtap="openShareConfirm">分享给家人</button>
     </view>
+    <button class="btn-soft big-btn payqr-btn" wx:if="{{selected.payQrPhoto}}" bindtap="openPayQr">离场缴费码（点开大图，长按识别）</button>
     <button class="btn-soft big-btn end-action" bindtap="endParking">结束停车</button>
     <view class="delete-link" bindtap="deleteRecord">删除这条记录</view>
   </view>
@@ -214,7 +218,12 @@
     </view>
 
     <view class="recognized-tip" wx:if="{{recognizedTip}}">{{recognizedTip}}</view>
-    <view class="field">
+    <view class="closing-form-tip" wx:if="{{formClosingTip}}">{{formClosingTip}}</view>
+    <view class="field spot-field">
+      <view class="easy-spot-tip" wx:if="{{easySpotTip}}">
+        <view class="easy-spot-dot"></view>
+        <text class="easy-spot-text">{{easySpotTip}}</text>
+      </view>
       <view class="quick-label">楼层快捷</view>
       <view class="chip-row chip-row-quick">
         <view wx:for="{{floorQuickChips}}" wx:key="label" class="chip chip-sm {{item.active ? 'chip-active' : ''}}" data-kind="floor" data-value="{{item.value}}" bindtap="toggleQuickNote">{{item.label}}</view>
@@ -291,6 +300,15 @@
         </view>
         <view class="field-label note-label">充电费用（元，可选，与停车费分开）</view>
         <input class="field-input" placeholder-class="input-placeholder" type="digit" placeholder="如：35.50，不填不记" value="{{formChargingFee}}" bindinput="onChargingFeeInput" />
+        <view class="field-label note-label">充电占位费率（可选，不填不估算）</view>
+        <view class="charge-row">
+          <view class="charge-option {{formIdleFeeUnit === 'minute' ? 'charge-active' : ''}}" data-unit="minute" bindtap="selectIdleFeeUnit">元/分钟</view>
+          <view class="charge-option {{formIdleFeeUnit === 'hour' ? 'charge-active' : ''}}" data-unit="hour" bindtap="selectIdleFeeUnit">元/小时</view>
+        </view>
+        <view class="field-row">
+          <view class="field"><view class="field-label">占位费率（元）</view><input class="field-input" placeholder-class="input-placeholder" type="digit" placeholder="如：0.5" value="{{formIdleFeeRate}}" data-field="formIdleFeeRate" bindinput="onIdleFeeInput" /></view>
+          <view class="field"><view class="field-label">免费占位（分钟）</view><input class="field-input" placeholder-class="input-placeholder" type="number" placeholder="不填按0" value="{{formIdleFeeFreeMinutes}}" data-field="formIdleFeeFreeMinutes" bindinput="onIdleFeeInput" /></view>
+        </view>
       </block>
     </view>
 
@@ -307,10 +325,10 @@
           <view class="photo-add-text">拍照/选图</view>
         </view>
       </view>
-      <view class="muted field-hint">拍柱子编号、区域标识或入口方向，找车时最有用。照片只存在你的手机本地。</view>
+      <view class="muted field-hint">拍柱子编号、区域标识或入口方向，找车时最有用。照片只存在你的手机本地。拍照/选图会把时间、停车场和车位水印直接写进照片、不可去除，请先填好停车场和车位再拍。</view>
     </view>
 
-    <button class="btn-primary big-btn save-main-btn" bindtap="saveRecord" loading="{{saving}}">保存停车位置</button>
+    <button class="btn-primary big-btn save-main-btn" bindtap="saveRecord" loading="{{saving || addingPhotos}}" disabled="{{saving || addingPhotos}}">{{addingPhotos ? '照片保存中…' : '保存停车位置'}}</button>
     <view class="btn-row form-sub-actions">
       <button class="btn-ghost small-btn {{formFavoriteSaved ? 'favorite-saved-btn' : ''}}" bindtap="saveAsFavorite">{{formFavoriteSaved ? '已收藏' : '收藏为常用停车场'}}</button>
       <button class="btn-ghost small-btn" bindtap="cancelForm">取消</button>
@@ -318,6 +336,34 @@
   </view>
 
   <button class="btn-ghost big-btn" wx:if="{{!formVisible && activeRecords.length && (premium || showPremiumFeatures)}}" bindtap="startCreate">再记一个停车位置</button>
+
+  <!-- 快捷导航：常用地点 + 已绑定位置的常用停车场，一键打开地图导航 -->
+  <view class="card quick-nav" wx:if="{{!formVisible}}">
+    <view class="quick-nav-head">
+      <view class="card-title quick-nav-title">快捷导航</view>
+      <text class="quick-nav-manage" bindtap="goGarage">管理 ›</text>
+    </view>
+    <block wx:if="{{places.length || navFavorites.length}}">
+      <view class="quick-nav-group" wx:if="{{places.length}}">
+        <view class="quick-nav-label">常用地点</view>
+        <view class="quick-nav-row">
+          <view class="quick-nav-chip quick-nav-place" wx:for="{{places}}" wx:key="id" data-id="{{item.id}}" bindtap="navigateToPlace" hover-class="quick-nav-press">{{item.name}}</view>
+          <view class="quick-nav-chip quick-nav-more" wx:if="{{placesMoreCount}}" bindtap="goGarage" hover-class="quick-nav-press">+{{placesMoreCount}} 更多</view>
+        </view>
+      </view>
+      <view class="quick-nav-group" wx:if="{{navFavorites.length}}">
+        <view class="quick-nav-label">去停车场</view>
+        <view class="quick-nav-row">
+          <view class="quick-nav-chip" wx:for="{{navFavorites}}" wx:key="id" data-id="{{item.id}}" bindtap="navigateToFavorite" hover-class="quick-nav-press">{{item.name}}</view>
+          <view class="quick-nav-chip quick-nav-more" wx:if="{{navFavoritesMoreCount}}" bindtap="goGarage" hover-class="quick-nav-press">+{{navFavoritesMoreCount}} 更多</view>
+        </view>
+      </view>
+    </block>
+    <view wx:else>
+      <view class="muted quick-nav-empty">保存家、公司等常用地点，点一下就能导航过去；常用停车场绑定位置后也会出现在这里。</view>
+      <button class="btn-soft quick-nav-add" bindtap="goAddPlace">添加常用地点</button>
+    </view>
+  </view>
 
   <!-- 停车场图鉴/省份地图预览：首页中下部展示，点进图鉴详情 -->
   <view class="card atlas-preview {{atlasGold ? 'atlas-gold' : ''}}" wx:if="{{!formVisible}}" bindtap="goAtlas" hover-class="atlas-preview-press">
@@ -361,6 +407,7 @@
     </view>
   </view>
 
+  <canvas type="2d" id="watermarkCanvas" class="watermark-canvas"></canvas>
   <!-- 分享前确认：明确提示含精确位置 -->
   <view class="share-mask" wx:if="{{shareConfirmVisible && selected}}" catchtap="closeShareConfirm">
     <view class="share-panel" catchtap="noop">

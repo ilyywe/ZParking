@@ -17,6 +17,42 @@
       <view class="field-label note-label">车位与备注</view>
       <textarea class="field-input field-textarea" placeholder-class="input-placeholder textarea-placeholder" placeholder="如：靠近3号电梯" value="{{favoriteForm.note}}" data-field="note" bindinput="onFavoriteInput" maxlength="200" />
     </view>
+    <view class="field easy-field">
+      <view class="field-label">空位记忆（哪层好停，可不填）</view>
+      <view class="muted desc">记下这个停车场哪层、哪区通常有空位，下次记录选中或自动识别时提醒你。</view>
+      <view class="quick-label">好停楼层</view>
+      <view class="chip-row chip-row-quick">
+        <view wx:for="{{easyFloorQuickChips}}" wx:key="label" class="chip chip-sm {{item.active ? 'chip-active' : ''}}" data-kind="easyFloor" data-value="{{item.value}}" bindtap="toggleFavoriteQuick">{{item.label}}</view>
+      </view>
+      <view class="quick-label">好停区域</view>
+      <view class="chip-row chip-row-quick">
+        <view wx:for="{{easyAreaQuickChips}}" wx:key="label" class="chip chip-sm {{item.active ? 'chip-active' : ''}}" data-kind="easyArea" data-value="{{item.value}}" bindtap="toggleFavoriteQuick">{{item.label}}</view>
+      </view>
+      <view class="field-label note-label">空位备注</view>
+      <input class="field-input" placeholder-class="input-placeholder" placeholder="如：B2靠出口车位多，周末去3F" value="{{favoriteForm.easyNote}}" data-field="easyNote" bindinput="onFavoriteInput" maxlength="100" />
+    </view>
+    <view class="field">
+      <view class="field-label">关门时间（可选）</view>
+      <view class="muted desc">记下停车场几点关门，正在停车快关门时首页和一键找车会醒目提醒。凌晨关门直接选凌晨时间，如 02:00。</view>
+      <view class="closing-row">
+        <picker class="closing-picker" mode="time" value="{{favoriteForm.closingTime}}" bindchange="onClosingTimeChange">
+          <view class="field-input picker-input {{favoriteForm.closingTime ? '' : 'closing-empty'}}">{{favoriteForm.closingTime || '未设置，点这里选择'}}</view>
+        </picker>
+        <button class="btn-ghost small-btn closing-clear" wx:if="{{favoriteForm.closingTime}}" bindtap="clearClosingTime">清除</button>
+      </view>
+    </view>
+    <view class="field">
+      <view class="field-label">充电占位费（可选，不填不估算）</view>
+      <view class="muted desc">新能源充满后还占着桩时，按这个费率估算占位费。记录停车选中本停车场会自动带出。</view>
+      <view class="charge-row">
+        <view class="charge-option {{favoriteForm.idleFeeUnit === 'minute' ? 'charge-active' : ''}}" data-unit="minute" bindtap="selectIdleFeeUnit">元/分钟</view>
+        <view class="charge-option {{favoriteForm.idleFeeUnit === 'hour' ? 'charge-active' : ''}}" data-unit="hour" bindtap="selectIdleFeeUnit">元/小时</view>
+      </view>
+      <view class="field-row">
+        <view class="field"><view class="field-label">占位费率（元）</view><input class="field-input" placeholder-class="input-placeholder" type="digit" placeholder="如：0.5" value="{{favoriteForm.idleFeeRate}}" data-field="idleFeeRate" bindinput="onFavoriteInput" /></view>
+        <view class="field"><view class="field-label">免费占位（分钟）</view><input class="field-input" placeholder-class="input-placeholder" type="number" placeholder="不填按0" value="{{favoriteForm.idleFeeFreeMinutes}}" data-field="idleFeeFreeMinutes" bindinput="onFavoriteInput" /></view>
+      </view>
+    </view>
     <view class="field">
       <view class="field-label">绑定位置（自动识别用）</view>
       <view class="muted desc">{{favoriteFormLocationText}}</view>
@@ -51,6 +87,19 @@
       </view>
     </view>
     </block>
+    <view class="field">
+      <view class="field-label">离场缴费二维码（可选）</view>
+      <view class="muted desc">把停车场墙上/出口的缴费码拍下来存这里，正在停车和一键找车页点一下打开大图，长按图片即可识别缴费。只存手机本地，不进备份。</view>
+      <view class="payqr-row" wx:if="{{favoriteForm.payQrPhoto}}">
+        <image class="payqr-thumb" src="{{favoriteForm.payQrPhoto}}" mode="aspectFit" bindtap="previewPayQr" />
+        <view class="payqr-actions">
+          <button class="btn-soft small-btn" bindtap="previewPayQr">看大图</button>
+          <button class="btn-ghost small-btn" bindtap="choosePayQr" loading="{{choosingPayQr}}">换一张</button>
+          <button class="btn-danger small-btn" bindtap="clearPayQr">清除</button>
+        </view>
+      </view>
+      <button class="btn-soft payqr-add" wx:else bindtap="choosePayQr" loading="{{choosingPayQr}}">拍照/选图存缴费码</button>
+    </view>
     <button class="btn-soft save-btn" bindtap="saveFavorite" loading="{{saving}}">{{favoriteForm.id ? '保存停车场修改' : '添加停车场'}}</button>
     <button class="btn-ghost save-btn" bindtap="goBack" disabled="{{saving}}">取消</button>
   </view>

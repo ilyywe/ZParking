@@ -2,3 +2,5 @@
 .data-row { display: flex; align-items: center; justify-content: space-between; padding: 14rpx 0; border-bottom: 2rpx solid #eef0f5; line-height: 1.45; }
 .desc { margin-top: 16rpx; line-height: 1.55; }
 .save-btn { width: 100%; margin-top: 8rpx; }
+
+.storage-warning { background:#fff3e0; border:2rpx solid #f0c48c; color:#8a5a00; border-radius:14rpx; padding:18rpx 22rpx; font-size:26rpx; line-height:1.5; margin-bottom:20rpx; word-break:break-word; }

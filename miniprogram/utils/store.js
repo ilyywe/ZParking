@@ -23,13 +23,19 @@ const UNLOCK_UNTIL_KEY = 'parking_unlock_until_v1';
 const FEE_SETTINGS_KEY = 'parking_fee_settings_v1';
 const VEHICLES_KEY = 'parking_vehicles_v1';
 const FAVORITES_KEY = 'parking_favorite_places_v1';
+const PLACES_KEY = 'parking_common_places_v1'; // 常用地点（家/公司等，快捷导航）
 const EGGS_KEY = 'parking_eggs_v1'; // 彩蛋庆祝/徽章状态，清除全部数据时一并清除
+const LAST_BACKUP_KEY = 'zparking_last_backup_at'; // 上次导出备份时间，清除全部数据时一并清除
+const DATA_EPOCH_KEY = 'zparking_data_epoch_v1'; // 清除/导入后递增，跨 tab 页面据此失效旧表单
+const MAX_IDLE_FREE_MINUTES = 10080;
+const MIN_IDLE_FEE_RATE = 0.0001;
 const STORAGE_KEYS = {
   records: RECORDS_KEY,
   unlockUntil: UNLOCK_UNTIL_KEY,
   feeSettings: FEE_SETTINGS_KEY,
   vehicles: VEHICLES_KEY,
-  favorites: FAVORITES_KEY
+  favorites: FAVORITES_KEY,
+  places: PLACES_KEY
 };
 
 const MAX_FEE_SNAPSHOT = 1000000; // 单条费用快照上限（元）
@@ -343,7 +349,21 @@ function findFavoriteByName(favorites, names) {
 // 页面装饰字段不落盘；其余未知字段保留，避免新功能字段被底层吞掉。
 const TRANSIENT_FIELDS = ['title', 'spotText', 'noteText', 'createdText', 'durationText',
   'feeText', 'freeText', 'freeState', 'chargeText', 'chargeType', 'vehicleText', 'chargingText', 'chargingStatusText',
-  'hasLocation', 'markers', 'feeRuleText', 'photoCount'];
+  'hasLocation', 'markers', 'feeRuleText', 'photoCount', 'easySpotText', 'closingText', 'closingWarningText', 'locationText', 'hasBoundLocation', 'payQrText', 'kindText', 'navText', 'idleFeeText', 'storageWarning'];
+
+function closingTimeField(v) {
+  const m = /^([01]\d|2[0-3]):([0-5]\d)$/.exec(String(v || '').trim());
+  return m ? m[1] + ':' + m[2] : '';
+}
+
+function sanitizeIdleFee(o, out) {
+  const rate = nullableNumber(o.idleFeeRate, 100000);
+  const free = nullableNumber(o.idleFeeFreeMinutes, MAX_IDLE_FREE_MINUTES);
+  const rounded = rate === null ? null : Math.round(rate * 10000) / 10000;
+  out.idleFeeRate = rounded !== null && rounded >= MIN_IDLE_FEE_RATE ? rounded : null;
+  out.idleFeeUnit = o.idleFeeUnit === 'hour' ? 'hour' : 'minute';
+  out.idleFeeFreeMinutes = free !== null && free > 0 ? Math.min(MAX_IDLE_FREE_MINUTES, Math.floor(free)) : null;
+}
 
 function sanitizeRecord(r) {
   if (!isPlainObject(r)) return null;
@@ -384,6 +404,8 @@ function sanitizeRecord(r) {
   out.accuracy = nullableNumber(r.accuracy, 100000);
   out.parkingChargeType = r.parkingChargeType === 'free' || r.parkingChargeType === 'paid'
     ? r.parkingChargeType : '';
+  out.closingTime = closingTimeField(r.closingTime);
+  sanitizeIdleFee(r, out);
   out.feeRuleSnapshot = normalizeFeeRuleSnapshot(r.feeRuleSnapshot);
   out.vehiclePowerType = r.vehiclePowerType === 'ev' ? 'ev' : 'fuel';
   out.chargingStatus = ['waiting','charging','full'].indexOf(r.chargingStatus) >= 0 ? r.chargingStatus : '';
@@ -429,6 +451,11 @@ function sanitizeFavorite(f) {
   out.floor = strField(f.floor, 40);
   out.area = strField(f.area, 40);
   out.note = strField(f.note, 1000);
+  out.easyFloor = strField(f.easyFloor, 40).trim();
+  out.easyArea = strField(f.easyArea, 40).trim();
+  out.easyNote = strField(f.easyNote, 200).trim();
+  out.closingTime = closingTimeField(f.closingTime);
+  sanitizeIdleFee(f, out);
   out.address = strField(f.address, 300);
   const loc = normalizeLocation(f.latitude, f.longitude);
   out.latitude = loc ? loc.latitude : null;
@@ -436,6 +463,25 @@ function sanitizeFavorite(f) {
   out.parkingChargeType = f.parkingChargeType === 'free' || f.parkingChargeType === 'paid'
     ? f.parkingChargeType : '';
   out.feeRule = normalizeFeeRule(f.feeRule);
+  // 离场缴费码图片（本地持久路径，只存本机，备份不带）
+  out.payQrPhoto = typeof f.payQrPhoto === 'string' && f.payQrPhoto.length <= 1000 ? f.payQrPhoto : '';
+  return out;
+}
+
+const PLACE_KINDS = ['home', 'company', 'school', 'other'];
+function sanitizePlace(p) {
+  if (!isPlainObject(p)) return null;
+  const id = idField(p.id);
+  if (!id) return null;
+  const out = Object.assign({}, p);
+  TRANSIENT_FIELDS.forEach((k) => { delete out[k]; });
+  out.id = id;
+  out.name = strField(p.name, 80).trim();
+  out.kind = PLACE_KINDS.indexOf(p.kind) >= 0 ? p.kind : 'other';
+  out.address = strField(p.address, 300);
+  const loc = normalizeLocation(p.latitude, p.longitude);
+  out.latitude = loc ? loc.latitude : null;
+  out.longitude = loc ? loc.longitude : null;
   return out;
 }
 
@@ -547,9 +593,12 @@ function applyFeeLock(existing, incoming, options) {
     return incoming;
   }
   const sameFavorite = (oldSnap.favoriteId || '') === (newSnap.favoriteId || '');
+  // 绑定停车场被删/改名后新快照 favoriteId 变空：只要费率没被用户改动，
+  // 仍保留旧锁（含原绑定 id），不因绑定消失而悄悄换一套规则
+  const bindingDisappeared = !!(oldSnap.favoriteId && !newSnap.favoriteId);
   const onlyFillsBlanks = FEE_FIELDS.every((f) =>
     oldSnap[f] === null || oldSnap[f] === undefined || oldSnap[f] === newSnap[f]);
-  if (sameType && sameFavorite && onlyFillsBlanks) {
+  if (sameType && (sameFavorite || bindingDisappeared) && onlyFillsBlanks) {
     incoming.feeRuleSnapshot = oldSnap;
   }
   return incoming;
@@ -782,10 +831,35 @@ function upsertVehicle(vehicle, options) {
   if (!clean.name) throw validationError('请填写车辆名称');
   const loaded = loadVehiclesResult();
   if (!loaded.ok) { notifyStorageError(loaded.error); throw loaded.error; }
+  const dup = loaded.vehicles.find((v) => v.id !== clean.id &&
+    v.name.trim().toLowerCase() === clean.name.trim().toLowerCase());
+  if (dup) throw validationError('已有同名车辆，请改名区分');
   const idx = loaded.vehicles.findIndex((v) => v.id === clean.id);
-  if (idx >= 0) loaded.vehicles[idx] = clean;
-  else loaded.vehicles.unshift(clean);
-  saveVehicles(loaded.vehicles, options);
+  const previous = idx >= 0 ? loaded.vehicles[idx] : null;
+  const nextVehicles = loaded.vehicles.slice();
+  if (idx >= 0) nextVehicles[idx] = clean;
+  else nextVehicles.unshift(clean);
+  // 改名/尾号/颜色/动力同步到进行中记录的车辆快照（历史记录保留当时快照）
+  let nextRecords = null;
+  if (previous && (previous.name !== clean.name || previous.plateTail !== clean.plateTail ||
+      previous.color !== clean.color || previous.powerType !== clean.powerType)) {
+    const recLoaded = loadRecordsResult();
+    if (!recLoaded.ok) { notifyStorageError(recLoaded.error); throw recLoaded.error; }
+    if (recLoaded.records.some((r) => r.status === 'active' && r.vehicleId === clean.id)) {
+      nextRecords = recLoaded.records.map((r) => (r.status === 'active' && r.vehicleId === clean.id)
+        ? Object.assign({}, r, {
+          vehicleName: clean.name, vehiclePlateTail: clean.plateTail,
+          vehicleColor: clean.color, vehiclePowerType: clean.powerType
+        }) : r);
+    }
+  }
+  saveVehicles(nextVehicles, options);
+  if (nextRecords) {
+    try { saveRecords(nextRecords, options); } catch (e) {
+      try { saveVehicles(loaded.vehicles, Object.assign({}, options, { force: true, silent: true })); } catch (e2) {}
+      throw e;
+    }
+  }
   return clean;
 }
 
@@ -805,7 +879,7 @@ function upsertFavorite(place, options) {
   const loaded = loadFavoritesResult();
   if (!loaded.ok) { notifyStorageError(loaded.error); throw loaded.error; }
   const dup = loaded.favorites.find((f) =>
-    f.id !== clean.id && f.name.trim() === clean.name.trim());
+    f.id !== clean.id && f.name.trim().toLowerCase() === clean.name.trim().toLowerCase());
   if (dup) throw validationError('已有同名常用停车场，请改名区分');
   const idx = loaded.favorites.findIndex((v) => v.id === clean.id);
   if (idx >= 0) loaded.favorites[idx] = clean;
@@ -823,6 +897,77 @@ function deleteFavorite(id, options) {
   return true;
 }
 
+// ---- 常用地点（家/公司等，首页一键导航） ----
+function loadPlacesResult() {
+  const r = loadListResult(PLACES_KEY, sanitizePlace);
+  return { ok: r.ok, exists: r.exists, places: r.list, dropped: r.dropped, error: r.error };
+}
+function getPlaces() { return loadPlacesResult().places; }
+function savePlaces(list, options) {
+  return saveList(PLACES_KEY, list, sanitizePlace, options);
+}
+function upsertPlace(place, options) {
+  const clean = sanitizePlace(place);
+  if (!clean) throw validationError('保存失败：常用地点数据不完整');
+  if (!clean.name) throw validationError('请填写地点名称');
+  if (clean.latitude === null || clean.longitude === null) throw validationError('请先在地图上选点');
+  const loaded = loadPlacesResult();
+  if (!loaded.ok) { notifyStorageError(loaded.error); throw loaded.error; }
+  const dup = loaded.places.find((f) =>
+    f.id !== clean.id && f.name.trim().toLowerCase() === clean.name.trim().toLowerCase());
+  if (dup) throw validationError('已有同名常用地点，请改名区分');
+  const idx = loaded.places.findIndex((v) => v.id === clean.id);
+  if (idx >= 0) loaded.places[idx] = clean;
+  else loaded.places.unshift(clean);
+  savePlaces(loaded.places, options);
+  return clean;
+}
+function deletePlace(id, options) {
+  const loaded = loadPlacesResult();
+  if (!loaded.ok) { notifyStorageError(loaded.error); throw loaded.error; }
+  const next = loaded.places.filter((v) => v.id !== id);
+  if (next.length === loaded.places.length) return false;
+  savePlaces(next, options);
+  return true;
+}
+
+function getDataEpoch() {
+  try {
+    const v = wx.getStorageSync(DATA_EPOCH_KEY);
+    const n = Number(v);
+    return isFinite(n) && n > 0 ? Math.floor(n) : 0;
+  } catch (e) { return 0; }
+}
+function bumpDataEpoch() {
+  const next = getDataEpoch() + 1;
+  try { wx.setStorageSync(DATA_EPOCH_KEY, next); } catch (e) {}
+  return next;
+}
+function getLastBackupAt() {
+  try { const n = Number(wx.getStorageSync(LAST_BACKUP_KEY)); return isFinite(n) && n > 0 ? n : 0; }
+  catch (e) { return 0; }
+}
+function setLastBackupAt(ts) {
+  try {
+    if (ts) wx.setStorageSync(LAST_BACKUP_KEY, ts);
+    else wx.removeStorageSync(LAST_BACKUP_KEY);
+  } catch (e) {}
+}
+/**
+ * 数据健康检查：页面横幅/导出拦截用。blocked=有 key 读取失败/损坏已封锁；
+ * dropped=单条无法解析被跳过的条数（原数据未覆盖）。warning 为用户文案。
+ */
+function getDataHealth() {
+  const results = [loadRecordsResult(), loadVehiclesResult(), loadFavoritesResult(),
+    loadPlacesResult(), getFeeSettingsResult()];
+  const blocked = results.some((r) => !r.ok);
+  const dropped = results.reduce((s, r) => s + (r.dropped || 0), 0);
+  let warning = '';
+  if (blocked) warning = '本地数据读取异常：为保护原数据，已暂停覆盖写入，页面可能显示不完整。可到「数据备份与恢复」导入备份恢复，或清除全部数据后重新开始。';
+  else if (dropped > 0) warning = '有 ' + dropped + ' 条本地数据无法读取，已跳过显示；原数据未被覆盖，建议先导出备份再处理。';
+  return { ok: !blocked, blocked, dropped, warning };
+}
+
 /**
  * 显式清除全部本地数据（用户确认后调用）：即使某 key 读取失败也照常移除，
  * 这是读取封锁的恢复路径之一。返回清除前的记录（供页面删照片文件）；
@@ -830,7 +975,7 @@ function deleteFavorite(id, options) {
  */
 function clearAllData(options) {
   const records = loadRecords();
-  const keys = [RECORDS_KEY, UNLOCK_UNTIL_KEY, FEE_SETTINGS_KEY, VEHICLES_KEY, FAVORITES_KEY, EGGS_KEY];
+  const keys = [RECORDS_KEY, UNLOCK_UNTIL_KEY, FEE_SETTINGS_KEY, VEHICLES_KEY, FAVORITES_KEY, PLACES_KEY, EGGS_KEY, LAST_BACKUP_KEY];
   let firstError = null;
   keys.forEach((key) => {
     try {
@@ -848,6 +993,7 @@ function clearAllData(options) {
     if (!options || !options.silent) notifyStorageError(firstError);
     throw firstError;
   }
+  bumpDataEpoch(); // 通知其他 tab 页失效旧表单/脏设置
   return records;
 }
 
@@ -856,6 +1002,7 @@ module.exports = {
   sanitizeRecord,
   sanitizeVehicle,
   sanitizeFavorite,
+  sanitizePlace,
   loadRecords,
   loadRecordsResult,
   saveRecords,
@@ -895,9 +1042,20 @@ module.exports = {
   saveFavorites,
   upsertFavorite,
   deleteFavorite,
+  getPlaces,
+  loadPlacesResult,
+  savePlaces,
+  upsertPlace,
+  deletePlace,
   collectReferencedPhotoPaths,
   findOrphanPhotoPaths,
   getStorageStatus,
+  getDataHealth,
+  getDataEpoch,
+  bumpDataEpoch,
+  getLastBackupAt,
+  setLastBackupAt,
+  LAST_BACKUP_KEY,
   isStorageBlocked,
   notifyStorageError,
   STORAGE_KEYS,

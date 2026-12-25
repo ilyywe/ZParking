@@ -1,8 +1,8 @@
 const store = require('../../utils/store');
-const { buildStats, buildAtlas, recordFee, monthKey } = require('../../utils/stats');
+const { buildStats, buildAtlas, buildHeatmap, recordFee, monthKey } = require('../../utils/stats');
 const { formatDate, formatDuration, formatMoney } = require('../../utils/time');
 const { buildProvinceAtlas } = require('../../utils/chinaMap');
-const { renderChinaCanvas } = require('../../utils/chinaMapDraw');
+const { renderChinaCanvas, drawChinaMap } = require('../../utils/chinaMapDraw');
 const eggs = require('../../utils/eggs');
 
 const ATLAS_PAGE_SIZE = 4;
@@ -45,6 +45,7 @@ Page({
     chargingCount: 0,
     chargingDurationText: '',
     chargingFeeText: '',
+    idleFeeText: '',
     byVehicle: [],
     atlasPlaces: [],
     atlasPage: 1,
@@ -59,15 +60,22 @@ Page({
     atlasProgress: 0,
     atlasGold: false,
     streakBadge: false,
-    parkingMaster: false
+    parkingMaster: false,
+    heatmap: null,
+    posterBusy: false,
+    posterTotalCount: 0,
+    storageWarning: ''
   },
   onShow() {
+    // 回到本页时重置海报 busy，避免上次生成被打断后按钮永久转圈
+    if (this.data.posterBusy) this.setData({ posterBusy: false });
     const history = store.getHistoryRecords();
     const allRecords = history.concat(store.getActiveRecords());
     const atlas = buildAtlas(allRecords, store.getFavorites());
     const provinceAtlas = buildProvinceAtlas(allRecords);
     const feeSettings = store.getFeeSettings();
     const stats = buildStats(history, feeSettings);
+    const heatmap = buildHeatmap(allRecords);
 
     // buildStats 只给合计，这里按同一 recordFee 口径补已估/未估次数
     const monthCounts = {};
@@ -95,6 +103,7 @@ Page({
     const chargingCount = stats.months.reduce((sum, m) => sum + (m.chargingCount || 0), 0);
     const chargingMinutesTotal = stats.months.reduce((sum, m) => sum + (m.chargingMinutes || 0), 0);
     const chargingFeeTotal = Math.round(stats.months.reduce((sum, m) => sum + (m.chargingFee || 0), 0) * 100) / 100;
+    const idleFeeTotal = Math.round(stats.months.reduce((sum, m) => sum + (m.idleFee || 0), 0) * 100) / 100;
     // 图鉴分页：保留 buildAtlas 的点亮在前、待点亮在后排序，只切当前页展示；
     // 刷新时保留当前页，数量变少时自动收回最后一页，不跳回第一页打扰查看。
     this._atlasAllPlaces = atlas.places.map((p) => Object.assign({}, p, {
@@ -107,6 +116,9 @@ Page({
     const atlasTotalPages = Math.max(1, Math.ceil(this._atlasAllPlaces.length / ATLAS_PAGE_SIZE));
     const atlasPage = Math.min(Math.max(1, this.data.atlasPage || 1), atlasTotalPages);
     this.setData({
+      storageWarning: store.getDataHealth().warning,
+      // 海报口径含正在停车（与图鉴/省份一致），总览次数仍只算已结束
+      posterTotalCount: allRecords.length,
       provinceLitNames: provinceAtlas.litNames,
       provinceLitCount: provinceAtlas.litCount,
       provinceTotalCount: provinceAtlas.totalCount,
@@ -124,11 +136,14 @@ Page({
       chargingCount,
       chargingDurationText: chargingMinutesTotal < 1 ? '不足1分钟' : formatDuration(chargingMinutesTotal * 60000),
       chargingFeeText: chargingFeeTotal > 0 ? formatMoney(chargingFeeTotal) : '',
+      idleFeeText: idleFeeTotal > 0 ? formatMoney(idleFeeTotal) : '',
       byVehicle: (stats.byVehicle || []).map((v) => Object.assign({}, v, {
         durationText: v.minutes < 1 ? '不足1分钟' : formatDuration(v.minutes * 60000),
         chargingDurationText: v.chargingMinutes < 1 ? '不足1分钟' : formatDuration(v.chargingMinutes * 60000),
-        chargingFeeText: v.chargingFee > 0 ? formatMoney(v.chargingFee) : ''
+        chargingFeeText: v.chargingFee > 0 ? formatMoney(v.chargingFee) : '',
+        idleFeeText: v.idleFee > 0 ? formatMoney(v.idleFee) : ''
       })),
+      heatmap: heatmap.total ? heatmap : null,
       hasData: stats.months.length > 0,
       totalCount: countedCount,
       estimatedCount,
@@ -142,7 +157,7 @@ Page({
           estimatedCount: c.estimated,
           unestimatedCount: c.unestimated,
           feeText: c.estimated ? formatMoney(m.fee) : '',
-          chargingText: m.chargingCount ? m.chargingCount + ' 次 · ' + (m.chargingMinutes < 1 ? '不足1分钟' : formatDuration(m.chargingMinutes * 60000)) + (m.chargingFee > 0 ? ' · 充电费 ' + formatMoney(m.chargingFee) : '') : '',
+          chargingText: m.chargingCount ? m.chargingCount + ' 次 · ' + (m.chargingMinutes < 1 ? '不足1分钟' : formatDuration(m.chargingMinutes * 60000)) + (m.chargingFee > 0 ? ' · 充电费 ' + formatMoney(m.chargingFee) : '') + (m.idleFee > 0 ? ' · 占位费约 ' + formatMoney(m.idleFee) : '') : '',
           feeNote: c.unestimated
             ? '已估 ' + c.estimated + ' 次，未估算 ' + c.unestimated + ' 次未计入'
             : '已估 ' + c.estimated + ' 次'
@@ -180,5 +195,139 @@ Page({
   },
   goParking() {
     wx.switchTab({ url: '/pages/index/index' });
+  },
+  /**
+   * 一键分享图鉴：Canvas 生成省份地图海报（只含点亮省份与数量，
+   * 不含精确位置/车牌），用系统分享图片菜单发给朋友；
+   * 不调用保存到相册接口，无需新增相册写入隐私声明。
+   * 老微信不支持分享图片菜单时降级为全屏预览（长按可转发）。
+   */
+  shareAtlasPoster() {
+    if (this.data.posterBusy) return;
+    this.setData({ posterBusy: true });
+    const done = () => { if (this.data.posterBusy) this.setData({ posterBusy: false }); };
+    try {
+    const query = wx.createSelectorQuery();
+    if (query.in) query.in(this);
+    query.select('#posterCanvas').fields({ node: true }).exec((res) => {
+      try {
+      if (!res || !res[0] || !res[0].node) {
+        done();
+        wx.showToast({ title: '分享图生成失败，请重试', icon: 'none' });
+        return;
+      }
+      const W = 900; const H = 1200;
+      const canvas = res[0].node;
+      canvas.width = W; canvas.height = H;
+      const ctx = canvas.getContext('2d');
+      const d = this.data;
+      // 背景
+      const bg = ctx.createLinearGradient(0, 0, W, H);
+      bg.addColorStop(0, '#eef1fe'); bg.addColorStop(0.55, '#f6f7fb'); bg.addColorStop(1, '#f1ebff');
+      ctx.fillStyle = bg; ctx.fillRect(0, 0, W, H);
+      ctx.fillStyle = 'rgba(123,97,255,0.10)';
+      ctx.beginPath(); ctx.arc(W * 0.92, H * 0.05, 190, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = 'rgba(79,140,255,0.10)';
+      ctx.beginPath(); ctx.arc(W * 0.04, H * 0.98, 210, 0, Math.PI * 2); ctx.fill();
+      // 标题
+      ctx.textAlign = 'left'; ctx.textBaseline = 'alphabetic';
+      ctx.fillStyle = '#1d2440';
+      ctx.font = 'bold 58px sans-serif';
+      ctx.fillText('我的停车图鉴', 56, 104);
+      ctx.fillStyle = '#7c8595';
+      ctx.font = '30px sans-serif';
+      ctx.fillText('去过的停车场和省份，逐个点亮', 56, 152);
+      // 指标
+      const metric = (x, num, label) => {
+        ctx.fillStyle = '#4f6df5';
+        ctx.font = 'bold 64px sans-serif';
+        ctx.fillText(String(num), x, 246);
+        ctx.fillStyle = '#7c8595';
+        ctx.font = '27px sans-serif';
+        ctx.fillText(label, x, 288);
+      };
+      metric(56, d.atlasLitCount, '已点亮停车场');
+      metric(360, d.provinceLitCount + ' / ' + d.provinceTotalCount, '已点亮省份');
+      metric(680, d.posterTotalCount, '含正在停车次数');
+      // 地图
+      ctx.save();
+      ctx.translate(40, 326);
+      drawChinaMap(ctx, W - 80, 620, d.provinceLitNames, { labels: true, progress: 1 });
+      ctx.restore();
+      // 已点亮省份名单：字号随名单长度缩小并完整换行，不截断、不留孤省略号
+      ctx.fillStyle = '#3c4f9e';
+      const names = d.provinceLitNames.length
+        ? '已点亮：' + d.provinceLitNames.join('、')
+        : '还没有点亮省份，带定位记录一次停车试试';
+      const wrapNames = (fontSize) => {
+        ctx.font = '600 ' + fontSize + 'px sans-serif';
+        const out = []; let cur = '';
+        for (const ch of names) {
+          if (cur && ctx.measureText(cur + ch).width > W - 112) { out.push(cur); cur = ch; }
+          else cur += ch;
+        }
+        if (cur) out.push(cur);
+        return out;
+      };
+      let nameFont = 30; let nameLines = wrapNames(nameFont);
+      while (nameLines.length > 3 && nameFont > 20) { nameFont -= 2; nameLines = wrapNames(nameFont); }
+      ctx.font = '600 ' + nameFont + 'px sans-serif';
+      const nameLineH = Math.round(nameFont * 1.45);
+      nameLines.slice(0, 4).forEach((line, i) => {
+        let text = line;
+        if (i === 3 && nameLines.length > 4) {
+          // 极端情况才省略，且省略号跟在末行文字后，绝不单独一行
+          while (text.length > 4 && ctx.measureText(text + '…').width > W - 112) text = text.slice(0, -1);
+          text += '…';
+        }
+        ctx.fillText(text, 56, 1006 + nameLineH * i);
+      });
+      // 页脚
+      ctx.fillStyle = '#1d2440';
+      ctx.font = 'bold 32px sans-serif';
+      ctx.fillText('ZParking · 停好车记一下，找车不迷路', 56, 1146);
+      ctx.fillStyle = '#a7aebc';
+      ctx.font = '24px sans-serif';
+      ctx.fillText('省份轮廓为示意图，非测绘地图', 56, 1184);
+      wx.canvasToTempFilePath({
+        canvas, fileType: 'jpg', quality: 0.92,
+        success: (out) => {
+          done();
+          const path = out.tempFilePath;
+          if (typeof wx.showShareImageMenu === 'function') {
+            wx.showShareImageMenu({
+              path,
+              fail: (err) => {
+                if (String((err && err.errMsg) || '').indexOf('cancel') >= 0) return;
+                wx.previewImage({ current: path, urls: [path] });
+              }
+            });
+          } else {
+            wx.previewImage({ current: path, urls: [path] });
+            wx.showToast({ title: '长按图片可转发给朋友', icon: 'none' });
+          }
+        },
+        fail: () => {
+          done();
+          wx.showToast({ title: '分享图生成失败，请重试', icon: 'none' });
+        }
+      });
+      } catch (e2) {
+        done();
+        wx.showToast({ title: '分享图生成失败，请重试', icon: 'none' });
+      }
+    });
+    } catch (e) {
+      done();
+      wx.showToast({ title: '分享图生成失败，请重试', icon: 'none' });
+    }
+  },
+
+  tapHeatCell(e) {
+    const d = e.currentTarget.dataset;
+    wx.showToast({
+      title: d.weekday + d.bucket + '（' + d.range + '）停过 ' + d.count + ' 次',
+      icon: 'none', duration: 2200
+    });
   }
 });

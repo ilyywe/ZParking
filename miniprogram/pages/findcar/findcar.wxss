@@ -147,3 +147,9 @@
 .night .charging-warning { background: rgba(214,69,69,0.17); border-color: rgba(252,165,165,0.36); color: #fecaca; }
 .night .heart-egg { background: rgba(225,29,99,0.18); border-color: rgba(249,168,212,0.42); color: #fda4c8; }
 .night .cross-year-badge { background: rgba(99,102,241,0.2); border-color: rgba(165,180,252,0.42); color: #c7d2fe; }
+
+.closing-warning { width: 100%; box-sizing: border-box; margin-top: 16rpx; background: #fff1f1; border: 2rpx solid #f3c2c2; color: #c92a2a; border-radius: 14rpx; padding: 16rpx 22rpx; font-size: 29rpx; font-weight: 700; line-height: 1.55; word-break: break-word; }
+.night .closing-warning { background: rgba(214,69,69,0.2); border-color: rgba(252,165,165,0.42); color: #fecaca; }
+
+.payqr-btn { margin-top: 20rpx; background: #eaf7ee; border: 2rpx solid #bfe6cc; color: #2e7d32; font-weight: 700; }
+.night .payqr-btn { background: rgba(46,125,50,0.25); border-color: rgba(140,220,170,0.5); color: #b9f0cb; }

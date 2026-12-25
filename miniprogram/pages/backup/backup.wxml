@@ -1,17 +1,19 @@
 <view class="container">
+  <view class="storage-warning" wx:if="{{storageWarning}}">{{storageWarning}}</view>
   <view class="card">
     <view class="card-title">当前数据</view>
     <view class="data-row"><text>当前停车记录</text><text class="strong">{{activeCount}} 条</text></view>
     <view class="data-row"><text>历史记录</text><text class="strong">{{historyCount}} 条</text></view>
     <view class="data-row"><text>车辆</text><text class="strong">{{vehicleCount}} 辆</text></view>
     <view class="data-row"><text>常用停车场</text><text class="strong">{{favoriteCount}} 个</text></view>
-    <view class="muted desc">只存手机本地。换机前导出备份，到新手机导入；备份不含照片。</view>
+    <view class="data-row"><text>常用地点</text><text class="strong">{{placeCount}} 个</text></view>
+    <view class="muted desc">只存手机本地。换机前导出备份，到新手机导入；备份不含照片和离场缴费码。</view>
   </view>
 
   <view class="card">
     <view class="card-title">备份文件</view>
     <button class="btn-soft save-btn" bindtap="exportBackup">导出备份</button>
-    <view class="muted desc">备份文件包含停车记录的精确位置、车位备注、车辆信息和停车费规则（不含照片）。发送或分享备份前请确认接收方，不要发给陌生人。</view>
+    <view class="muted desc">备份文件包含停车记录的精确位置、车位备注、车辆信息、常用地点和停车费规则（不含照片和离场缴费码）。发送或分享备份前请确认接收方，不要发给陌生人。</view>
   </view>
 
   <view class="card">

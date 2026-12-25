@@ -1,4 +1,5 @@
 <view class="container">
+  <view class="storage-warning" wx:if="{{storageWarning}}">{{storageWarning}}</view>
   <view class="card empty" wx:if="{{!hasData && !atlasTotalCount && !provinceLitCount}}">
     <view class="empty-title">暂无停车统计</view>
     <view>停过车后，停车场会在图鉴里逐个点亮；结束停车后，这里还会汇总每月停了几次、多久、预估花了多少钱。</view>
@@ -26,9 +27,9 @@
       </view>
     </view>
     <view class="atlas-pagination" wx:if="{{atlasTotalCount > 4}}">
-      <button class="btn-ghost atlas-page-btn {{atlasPage <= 1 ? 'atlas-page-btn-disabled' : ''}}" bindtap="prevAtlasPage">上一页</button>
+      <button class="btn-ghost atlas-page-btn {{atlasPage <= 1 ? 'atlas-page-btn-disabled' : ''}}" disabled="{{atlasPage <= 1}}" bindtap="prevAtlasPage">上一页</button>
       <view class="atlas-page-info">第 {{atlasPage}} / {{atlasTotalPages}} 页 · 共 {{atlasTotalCount}} 个</view>
-      <button class="btn-ghost atlas-page-btn {{atlasPage >= atlasTotalPages ? 'atlas-page-btn-disabled' : ''}}" bindtap="nextAtlasPage">下一页</button>
+      <button class="btn-ghost atlas-page-btn {{atlasPage >= atlasTotalPages ? 'atlas-page-btn-disabled' : ''}}" disabled="{{atlasPage >= atlasTotalPages}}" bindtap="nextAtlasPage">下一页</button>
     </view>
   </view>
   <view class="card">
@@ -43,6 +44,37 @@
       <text class="atlas-chip" wx:for="{{provinceLitNames}}" wx:key="*this">{{item}}</text>
     </view>
     <view class="province-empty" wx:else>还没有点亮省份，带定位记录一次停车试试。</view>
+    <button class="btn-soft poster-btn" bindtap="shareAtlasPoster" loading="{{posterBusy}}" disabled="{{posterBusy}}">生成图鉴分享图</button>
+    <view class="muted poster-note">生成一张省份点亮海报发给朋友，只含点亮省份和数量，不含你的精确位置。</view>
+  </view>
+  <canvas type="2d" id="posterCanvas" class="poster-canvas"></canvas>
+  <view class="card" wx:if="{{heatmap}}">
+    <view class="atlas-head">
+      <view class="card-title atlas-title">停车热力图</view>
+      <text class="tag">共 {{heatmap.total}} 次</text>
+    </view>
+    <view class="muted atlas-note">按停车开始时间看星期和时段，颜色越深停得越多，点格子看次数。<text wx:if="{{heatmap.peakText}}">{{heatmap.peakText}}</text></view>
+    <view class="heat-grid">
+      <view class="heat-row heat-head-row">
+        <view class="heat-weekday"></view>
+        <view class="heat-head" wx:for="{{heatmap.buckets}}" wx:key="label">{{item.label}}</view>
+      </view>
+      <view class="heat-row" wx:for="{{heatmap.rows}}" wx:key="label">
+        <view class="heat-weekday">{{item.label}}</view>
+        <view class="heat-cell heat-level-{{cell.level}}" wx:for="{{item.cells}}" wx:for-item="cell" wx:key="bucket"
+          data-weekday="{{cell.weekday}}" data-bucket="{{cell.bucket}}" data-range="{{cell.range}}" data-count="{{cell.count}}" bindtap="tapHeatCell">{{cell.count ? cell.count : ''}}</view>
+      </view>
+    </view>
+    <view class="heat-legend">
+      <text class="muted">少</text>
+      <view class="heat-legend-cell heat-level-0"></view>
+      <view class="heat-legend-cell heat-level-1"></view>
+      <view class="heat-legend-cell heat-level-2"></view>
+      <view class="heat-legend-cell heat-level-3"></view>
+      <view class="heat-legend-cell heat-level-4"></view>
+      <text class="muted">多</text>
+      <text class="muted heat-legend-note" wx:if="{{heatmap.peakSummaryText}}">{{heatmap.peakSummaryText}}</text>
+    </view>
   </view>
   <block wx:if="{{hasData}}">
     <view class="card">
@@ -56,7 +88,7 @@
         </view>
         <view class="detail-row" wx:if="{{chargingCount}}">
           <text class="detail-label">充电</text>
-          <text>{{chargingCount}} 次 · {{chargingDurationText}}{{chargingFeeText ? ' · 充电费 ' + chargingFeeText : ''}}</text>
+          <text>{{chargingCount}} 次 · {{chargingDurationText}}{{chargingFeeText ? ' · 充电费 ' + chargingFeeText : ''}}{{idleFeeText ? ' · 占位费约 ' + idleFeeText : ''}}</text>
         </view>
       </view>
       <view class="muted fee-note">已估 {{estimatedCount}} 次<text wx:if="{{unestimatedCount}}">，未估算 {{unestimatedCount}} 次未计入合计</text><text wx:else>，全部已估算</text>。免费按 ¥0 计入已估，未填费率或未选收费类型记为未估算。</view>
@@ -90,7 +122,7 @@
       <view class="card-title">按车辆统计</view>
       <view class="place" wx:for="{{byVehicle}}" wx:key="name">
         <text class="place-name">{{item.name}}</text>
-        <text class="muted">{{item.count}} 次 · {{item.durationText}}{{item.chargingCount ? ' · 充电 ' + item.chargingCount + ' 次 · ' + item.chargingDurationText : ''}}{{item.chargingFeeText ? ' · 充电费 ' + item.chargingFeeText : ''}}</text>
+        <text class="muted">{{item.count}} 次 · {{item.durationText}}{{item.chargingCount ? ' · 充电 ' + item.chargingCount + ' 次 · ' + item.chargingDurationText : ''}}{{item.chargingFeeText ? ' · 充电费 ' + item.chargingFeeText : ''}}{{item.idleFeeText ? ' · 占位费约 ' + item.idleFeeText : ''}}</text>
       </view>
     </view>
     <view class="card" wx:if="{{topPlaces.length}}">

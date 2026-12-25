@@ -3,6 +3,14 @@ const store = require('../../utils/store');
 const PLATE_TAIL_MAX = 8;
 
 Page({
+  _navTimer: null,
+  scheduleBack(delay) {
+    if (this._navTimer) clearTimeout(this._navTimer);
+    this._navTimer = setTimeout(() => { this._navTimer = null; wx.navigateBack(); }, delay);
+  },
+  onUnload() {
+    if (this._navTimer) { clearTimeout(this._navTimer); this._navTimer = null; }
+  },
   data: {
     vehicleForm: { id: '', name: '', plateTail: '', color: '', powerType: 'fuel' },
     saving: false
@@ -17,7 +25,7 @@ Page({
     const v = store.getVehicles().find((x) => x.id === id);
     if (!v) {
       wx.showToast({ title: '车辆已不存在，请刷新后重试', icon: 'none' });
-      setTimeout(() => wx.navigateBack(), 600);
+      this.scheduleBack(600);
       return;
     }
     wx.setNavigationBarTitle({ title: '编辑车辆' });
@@ -54,7 +62,7 @@ Page({
     const existingV = f.id ? vehicles.find((x) => x.id === f.id) : null;
     if (f.id && !existingV) {
       wx.showToast({ title: '车辆已不存在，请刷新后重试', icon: 'none' });
-      setTimeout(() => wx.navigateBack(), 600);
+      this.scheduleBack(600);
       return;
     }
     const dup = vehicles.find((x) => x.id !== f.id &&
@@ -69,11 +77,11 @@ Page({
         powerType: f.powerType === 'ev' ? 'ev' : 'fuel'
       }));
     } catch (e) {
-      wx.showToast({ title: '车辆保存失败，本地空间可能不足，请重试', icon: 'none' });
+      wx.showToast({ title: (e && e.userMessage) || '车辆保存失败，本地空间可能不足，请重试', icon: 'none' });
       return;
     }
     this.setData({ saving: true });
     wx.showToast({ title: '车辆已保存', icon: 'success' });
-    setTimeout(() => wx.navigateBack(), 500);
+    this.scheduleBack(500);
   }
 });

@@ -19,6 +19,7 @@
       <view class="time-line" wx:if="{{chargingText}}">充电：{{chargingText}}</view>
       <view class="time-line" wx:if="{{chargingFeeText}}">{{chargingFeeText}}（与停车费分开）</view>
       <view class="charging-warning" wx:if="{{chargingWarningText}}">{{chargingWarningText}}</view>
+      <view class="closing-warning" wx:if="{{closingWarningText}}">{{closingWarningText}}</view>
     </view>
 
     <view class="card direction-card" wx:if="{{distanceText || locationNote}}">
@@ -51,6 +52,7 @@
       <button class="btn-ghost action-btn" wx:if="{{chargingStatus}}" bindtap="toggleRecordChargingStatus">{{chargingStatus === 'waiting' ? '开始充电' : chargingStatus === 'full' ? '恢复充电中' : '标为已充满'}}</button>
       <button class="btn-ghost action-btn" wx:if="{{hasLocation}}" bindtap="locate" loading="{{locating}}">重新定位</button>
     </view>
+    <button class="btn-soft big-btn payqr-btn" wx:if="{{payQrPhoto}}" bindtap="openPayQr">离场缴费码（点开大图，长按识别）</button>
     <button class="btn-soft big-btn end-action" bindtap="endParking">已找到车，结束停车</button>
   </block>
 </view>

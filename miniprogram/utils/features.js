@@ -11,6 +11,8 @@ const MAX_FEE_SNAPSHOT = 1000000;
 const MAX_DURATION_MINUTES = 10 * 366 * 1440;
 const MIN_TIMESTAMP = 946684800000; // 2000-01-01
 const DAY_MS = 86400000;
+const MAX_IDLE_FREE_MINUTES = 10080; // 免费占位上限 7 天，防误填天文数字
+const MIN_IDLE_FEE_RATE = 0.0001; // 小于此值四舍五入到 4 位小数会变 0，表单直接拦截
 
 function legacySpotText(r) {
   const o = r || {}; const parts = [];
@@ -77,6 +79,39 @@ function spotDisplayText(r) { return mergedSpotNote(r); }
 /** spotText 已组合展示全部车位信息，备注行不再单独重复显示。 */
 function separateNoteText() { return ''; }
 
+/** 占位费估算：费率不预填；unit minute/hour，免费占位分钟不填按0。充满后到结束/现在。 */
+function idleFeeInfo(r, now) {
+  const o=r||{}; const rate=nullableNumber(o.idleFeeRate,100000);
+  if(rate===null||rate<MIN_IDLE_FEE_RATE||o.chargingStatus!=='full') return {fee:null,feeText:'',minutes:0,billMinutes:0,freeMinutes:0,freeRemainingMinutes:0,inFreePeriod:false};
+  const fullAt=parseTimestamp(o.chargingFullAt); if(fullAt===null) return {fee:null,feeText:'',minutes:0,billMinutes:0,freeMinutes:0,freeRemainingMinutes:0,inFreePeriod:false};
+  const endedAt=parseTimestamp(o.chargingEndedAt)||(o.status==='ended'?parseTimestamp(o.endedAt):null);
+  const end=Math.min(typeof now==='number'?now:Date.now(), endedAt!==null?endedAt:Infinity);
+  const waitMin=Math.max(0,Math.floor((end-fullAt)/60000));
+  const freeRaw=nullableNumber(o.idleFeeFreeMinutes,MAX_IDLE_FREE_MINUTES);
+  const freeMin=freeRaw===null?0:Math.min(MAX_IDLE_FREE_MINUTES,Math.floor(freeRaw));
+  const billMin=Math.max(0,waitMin-freeMin);
+  const perMin=o.idleFeeUnit==='hour'?rate/60:rate;
+  const fee=Math.round(billMin*perMin*100)/100;
+  const inFreePeriod=billMin===0&&freeMin>waitMin;
+  // 免费占位期内不显示「占位费约 ¥0.00」，避免与占位费警告自相矛盾
+  const feeText=inFreePeriod?'免费占位期内（还剩约 '+(freeMin-waitMin)+' 分钟）':(billMin===0?'':'占位费约 ¥'+fee.toFixed(2));
+  return {fee,feeText,minutes:waitMin,billMinutes:billMin,freeMinutes:freeMin,freeRemainingMinutes:Math.max(0,freeMin-waitMin),inFreePeriod};
+}
+function normalizeIdleFee(o){const rate=nullableNumber(o&&o.idleFeeRate,100000);const free=nullableNumber(o&&o.idleFeeFreeMinutes,MAX_IDLE_FREE_MINUTES);const rounded=rate===null?null:Math.round(rate*10000)/10000;return {idleFeeRate:rounded!==null&&rounded>=MIN_IDLE_FEE_RATE?rounded:null,idleFeeUnit:o&&o.idleFeeUnit==='hour'?'hour':'minute',idleFeeFreeMinutes:free!==null&&free>0?Math.min(MAX_IDLE_FREE_MINUTES,Math.floor(free)):null};}
+/** 表单占位费校验：返回 {ok,error,idleFeeRate,idleFeeFreeMinutes}，极小费率/免费时长超上限拦截。 */
+function validateIdleFeeForm(rateRaw, freeRaw) {
+  const rateText=String(rateRaw==null?'':rateRaw).trim(); const freeText=String(freeRaw==null?'':freeRaw).trim();
+  let idleFeeRate=null; let idleFeeFreeMinutes=null;
+  if(rateText!==''){ idleFeeRate=Number(rateText);
+    if(!isFinite(idleFeeRate)||idleFeeRate<=0||idleFeeRate>100000) return {ok:false,error:'占位费率请填大于0的数字，不填不估算'};
+    if(idleFeeRate<MIN_IDLE_FEE_RATE||Math.round(idleFeeRate*10000)/10000<MIN_IDLE_FEE_RATE) return {ok:false,error:'占位费率太小，请填至少 0.0001 元'};
+    idleFeeRate=Math.round(idleFeeRate*10000)/10000; }
+  if(freeText!==''){ const n=Number(freeText);
+    if(!isFinite(n)||n<0) return {ok:false,error:'免费占位时长请填分钟数'};
+    if(Math.floor(n)>MAX_IDLE_FREE_MINUTES) return {ok:false,error:'免费占位时长最多 '+MAX_IDLE_FREE_MINUTES+' 分钟（7天）'};
+    idleFeeFreeMinutes=Math.floor(n); }
+  return {ok:true,error:'',idleFeeRate,idleFeeFreeMinutes};
+}
 /** 充电桩标记：状态 ''/charging/full，手动切换；已充时长到充满/结束时刻为止，不随时间继续涨。 */
 function chargingInfo(r, now) {
   const o = r || {};
@@ -101,14 +136,19 @@ function chargingInfo(r, now) {
   // 充满后仍停着：显示充满后已停时长，超过 30 分钟提示占位费风险
   let waitText = '';
   let warningText = '';
-  if (status === 'full' && fullAt !== null && !isEnded && nowTs > fullAt) {
-    const waitMs = nowTs - fullAt;
-    waitText = '充满后已停 ' + formatDuration(waitMs);
-    if (waitMs >= 30 * 60000) warningText = '已充满超过30分钟，可能产生占位费，请尽快挪车。';
+  const idle = idleFeeInfo(o, nowTs);
+  if (status === 'full' && fullAt !== null && nowTs > fullAt) {
+    const waitMs = Math.min(nowTs, endedAt !== null ? endedAt : nowTs) - fullAt;
+    if (waitMs > 0) waitText = (isEnded ? '充满后占位 ' : '充满后已停 ') + formatDuration(waitMs) + (idle.feeText ? ' · ' + idle.feeText : '');
+    if (!isEnded && waitMs >= 30 * 60000) {
+      warningText = idle.inFreePeriod
+        ? '已充满超过30分钟，还在免费占位期内（还剩约 ' + idle.freeRemainingMinutes + ' 分钟），请在免费期结束前挪车。'
+        : '已充满超过30分钟，可能产生占位费' + (idle.fee !== null && idle.fee > 0 ? '（已估算 ¥' + idle.fee.toFixed(2) + '）' : '') + '，请尽快挪车。';
+    }
   }
   const text = statusText + (speedText ? ' · ' + speedText : '') + (duration ? (status === 'waiting' ? ' · 已等 ' : ' · 已充 ') + duration : '') +
     (waitText ? ' · ' + waitText : '') + (pileNote ? ' · ' + pileNote : '');
-  return { enabled: true, status, statusText, text, pileNote, startedAt, durationText: duration, warningText, speedText, chargingFeeText };
+  return { enabled: true, status, statusText, text, pileNote, startedAt, durationText: duration, warningText, speedText, chargingFeeText, idleFee: idle.fee, idleFeeText: idle.feeText, idleMinutes: idle.minutes };
 }
 
 /** 单条充电时长（分钟）：统计用；无状态/无开始时间记 0，结束点同 chargingInfo 口径。 */
@@ -189,6 +229,90 @@ function parseShareQuery(options) {
 }
 
 /** 在阈值内找最近的常用停车场，返回 {favorite, distance} 或 null。 */
+/** 空位记忆提示文本：好停楼层/区域/备注，任一为空不显示该段，全空返回 ''。 */
+function easySpotText(fav) {
+  if (!fav || typeof fav !== 'object') return '';
+  const spot = [fav.easyFloor, fav.easyArea].map((x) => String(x || '').trim()).filter(Boolean).join(' ');
+  const note = String(fav.easyNote || '').trim();
+  if (!spot && !note) return '';
+  return '空位记忆：' + (spot ? spot + '好停' : '') + (spot && note ? ' · ' : '') + note;
+}
+
+/** 关门时间只接受 HH:MM（00:00 表示午夜关门），不合法返回 ''，不预填默认值。 */
+function normalizeClosingTime(v) {
+  const m = /^([01]\d|2[0-3]):([0-5]\d)$/.exec(String(v || '').trim());
+  return m ? m[1] + ':' + m[2] : '';
+}
+
+function closingText(fav) {
+  const t = normalizeClosingTime(fav && fav.closingTime);
+  return t ? '关门时间 ' + t : '';
+}
+
+/**
+ * 正在停车的关门提醒：关门前 60 分钟内、以及停车期间刚过关门时间时提醒。
+ * 按「最近一次关门」判定而非停车后第一次关门：长停跨多天时，过了当次关门
+ * 12 小时后不再永久误报「已过」，等下一次关门前 60 分钟再提醒快关门。
+ * 跨午夜自然成立：23:30 停车、02:00 关门，次日 01:30 提醒快关门，
+ * 02:10 提醒已过；停车时已经关门（如 23:00 停、22:00 关门）不误报已过，
+ * 只等次日关门前再提醒。
+ * 匹配优先级：费率快照绑定的 favoriteId > 停车场名 > 定位名；
+ * 收藏被删时回退记录保存时的 closingTime 快照，收藏改了时间立即生效。
+ */
+const CLOSING_PAST_GRACE_MS = 12 * 3600000;
+function favoriteForRecord(record, favorites) {
+  const list = Array.isArray(favorites) ? favorites : [];
+  const snapId = record && record.feeRuleSnapshot && record.feeRuleSnapshot.favoriteId;
+  if (snapId) { const byId = list.find((x) => x && x.id === snapId); if (byId) return byId; }
+  const names = [record && record.parkingName, record && record.locationName]
+    .map((n) => String(n || '').trim()).filter(Boolean);
+  for (const name of names) {
+    const hit = list.find((x) => x && String(x.name || '').trim() === name);
+    if (hit) return hit;
+  }
+  return null;
+}
+function closingWarning(record, favorites, nowTs) {
+  if (!record || record.status === 'ended') return '';
+  const fav = favoriteForRecord(record, favorites);
+  const closingTime = normalizeClosingTime(fav ? fav.closingTime : record.closingTime);
+  if (!closingTime) return '';
+  const start = Number(record.createdAt);
+  const now = Number(nowTs === undefined ? Date.now() : nowTs);
+  if (!isFinite(start) || !isFinite(now) || now < start) return '';
+  const hour = Number(closingTime.slice(0, 2));
+  const minute = Number(closingTime.slice(3, 5));
+  const atDay = (base, addDays) => {
+    const d = new Date(base); d.setDate(d.getDate() + addDays); d.setHours(hour, minute, 0, 0); return d.getTime();
+  };
+  // 下一次关门（严格晚于现在）与最近一次已过的关门
+  let next = atDay(now, 0); if (next <= now) next = atDay(now, 1);
+  const last = atDay(now, 0) <= now ? atDay(now, 0) : atDay(now, -1);
+  if (next - now <= 60 * 60000 && next > start) {
+    const mins = Math.max(1, Math.ceil((next - now) / 60000));
+    return '停车场快关门了：' + closingTime + ' 关门，还剩约 ' + mins + ' 分钟，请尽快取车';
+  }
+  if (last > start && now - last <= CLOSING_PAST_GRACE_MS) {
+    return '已过关门时间（' + closingTime + '），请尽快取车';
+  }
+  return '';
+}
+/** 表单关门提示：选中/识别/编辑回填时明示关门时间，不等停好后才提醒。 */
+function closingFormTip(fav) {
+  const t = normalizeClosingTime(fav && fav.closingTime);
+  return t ? '关门时间 ' + t + '，快关门时首页和一键找车会提醒取车' : '';
+}
+
+/**
+ * 正在停车记录对应的离场缴费码：优先按费率快照绑定的常用停车场 id，
+ * 其次按停车场名称精确匹配；没有收藏缴费码返回 ''。
+ */
+function payQrForRecord(record, favorites) {
+  if (!record) return '';
+  const fav = favoriteForRecord(record, favorites);
+  return fav && typeof fav.payQrPhoto === 'string' ? fav.payQrPhoto : '';
+}
+
 function findNearbyFavorite(latitude, longitude, favorites, radius) {
   const here = normalizeLocation(latitude, longitude);
   if (!here) return null;
@@ -299,8 +423,21 @@ const BACKUP_LIMITS = {
   textLength: 2000000,
   records: 10000,
   vehicles: 500,
-  favorites: 1000
+  favorites: 1000,
+  places: 200
 };
+
+/** 彩蛋状态白名单：seen 键长<=100、时间合法、最多 500 条，其余丢弃。 */
+function sanitizeEggsState(v) {
+  const seen = {};
+  const raw = v && typeof v === 'object' && !Array.isArray(v) &&
+    v.seen && typeof v.seen === 'object' && !Array.isArray(v.seen) ? v.seen : {};
+  Object.keys(raw).slice(0, 500).forEach((k) => {
+    const ts = backupTimestamp(raw[k]);
+    if (k && k.length <= 100 && ts !== null) seen[k] = ts;
+  });
+  return { seen };
+}
 
 function buildBackup(data) {
   const d = data && typeof data === 'object' ? data : {};
@@ -316,8 +453,14 @@ function buildBackup(data) {
         annotatedPhotos: []
       })),
     vehicles: Array.isArray(d.vehicles) ? d.vehicles : [],
-    favorites: Array.isArray(d.favorites) ? d.favorites : [],
-    feeSettings: d.feeSettings && typeof d.feeSettings === 'object' ? d.feeSettings : {}
+    // 缴费码图片只存原手机本地，备份不带路径（换机后重新收藏）
+    favorites: (Array.isArray(d.favorites) ? d.favorites : []).map((f) =>
+      Object.assign({}, f, { payQrPhoto: '' })),
+    places: Array.isArray(d.places) ? d.places : [],
+    feeSettings: d.feeSettings && typeof d.feeSettings === 'object' ? d.feeSettings : {},
+    // 彩蛋庆祝/徽章状态与上次备份时间随备份同步，换机不丢徽章、备份提示不误报
+    eggs: sanitizeEggsState(d.eggs),
+    lastBackupAt: backupTimestamp(d.lastBackupAt)
   };
 }
 
@@ -362,13 +505,15 @@ function parseBackup(text) {
     return { ok: false, error: '备份来自更新版本，请先升级小程序再导入' };
   }
   // version 0/1 均按 v1 结构兼容解析
-  if (!Array.isArray(obj.records) || !Array.isArray(obj.vehicles) || !Array.isArray(obj.favorites)) {
+  if (!Array.isArray(obj.records) || !Array.isArray(obj.vehicles) || !Array.isArray(obj.favorites) ||
+      (obj.places !== undefined && !Array.isArray(obj.places))) {
     return { ok: false, error: '备份数据不完整（缺少记录/车辆/常用停车场）' };
   }
   if (obj.records.length > BACKUP_LIMITS.records ||
       obj.vehicles.length > BACKUP_LIMITS.vehicles ||
-      obj.favorites.length > BACKUP_LIMITS.favorites) {
-    return { ok: false, error: '备份条数过多（记录/车辆/常用停车场超上限），已拒绝导入以免覆盖现有数据' };
+      obj.favorites.length > BACKUP_LIMITS.favorites ||
+      (obj.places || []).length > BACKUP_LIMITS.places) {
+    return { ok: false, error: '备份条数过多（记录/车辆/常用停车场/常用地点超上限），已拒绝导入以免覆盖现有数据' };
   }
   const str = (v, n) => (typeof v === 'string' ? v.slice(0, n || 200) : '');
   const idOf = (v) => {
@@ -417,19 +562,22 @@ function parseBackup(text) {
       id, status, createdAt, endedAt,
       latitude: loc ? loc.latitude : null,
       longitude: loc ? loc.longitude : null,
-      locationName: str(r.locationName, 60), address: str(r.address, 120),
+      // 截断长度与 store 落盘上限对齐，导出再导入不二次截断丢字
+      locationName: str(r.locationName, 120), address: str(r.address, 300),
       accuracy: nullableNumber(r.accuracy, 100000),
-      parkingName: str(r.parkingName, 60), floor: str(r.floor, 20), area: str(r.area, 20),
-      spot: str(r.spot, 20), note: str(r.note, 300), photos: [], annotatedPhotos: [],
-      vehicleId: str(r.vehicleId, 60), vehicleName: str(r.vehicleName, 40),
-      vehiclePlateTail: str(r.vehiclePlateTail, 12), vehicleColor: str(r.vehicleColor, 20),
+      parkingName: str(r.parkingName, 120), floor: str(r.floor, 40), area: str(r.area, 40),
+      spot: str(r.spot, 40), note: str(r.note, 1000), photos: [], annotatedPhotos: [],
+      vehicleId: str(r.vehicleId, 100), vehicleName: str(r.vehicleName, 80),
+      vehiclePlateTail: str(r.vehiclePlateTail, 20), vehicleColor: str(r.vehicleColor, 40),
       parkingChargeType: r.parkingChargeType === 'free' || r.parkingChargeType === 'paid'
         ? r.parkingChargeType : '',
+      closingTime: normalizeClosingTime(r.closingTime),
+      ...normalizeIdleFee(r),
       vehiclePowerType: r.vehiclePowerType === 'ev' ? 'ev' : 'fuel',
       chargingStatus: ['waiting','charging','full'].indexOf(r.chargingStatus) >= 0 ? r.chargingStatus : '',
       chargingSpeed: r.chargingSpeed === 'fast' || r.chargingSpeed === 'slow' ? r.chargingSpeed : '',
       chargingFee: nullableNumber(r.chargingFee, 100000),
-      chargingPileNote: str(r.chargingPileNote, 60),
+      chargingPileNote: str(r.chargingPileNote, 120),
       chargingStartedAt: backupTimestamp(r.chargingStartedAt),
       chargingFullAt: backupTimestamp(r.chargingFullAt),
       chargingEndedAt: backupTimestamp(r.chargingEndedAt),
@@ -445,8 +593,8 @@ function parseBackup(text) {
         : null,
       feeRuleSnapshot: snap
         ? Object.assign(feeRuleOf(snap), {
-          favoriteId: str(snap.favoriteId, 60),
-          favoriteName: str(snap.favoriteName, 60)
+          favoriteId: str(snap.favoriteId, 100),
+          favoriteName: str(snap.favoriteName, 120)
         })
         : null
     });
@@ -461,28 +609,45 @@ function parseBackup(text) {
       const name = id ? str(v.name, 120).trim() : '';
       const nameKey = name.toLowerCase();
       if (!id || !name || seenId[id] || seenName[nameKey]) { dropped += 1; return; }
+      const mapped = mapFn(v, id, name);
+      if (!mapped) { dropped += 1; return; }
       seenId[id] = true;
       seenName[nameKey] = true;
-      out.push(mapFn(v, id, name));
+      out.push(mapped);
     });
     return out;
   };
   const vehicles = dedupeNamed(obj.vehicles, (v, id, name) => ({
-    id, name: name.slice(0, 40), plateTail: str(v.plateTail, 12), color: str(v.color, 20), powerType: v.powerType === 'ev' ? 'ev' : 'fuel'
+    id, name: name.slice(0, 80), plateTail: str(v.plateTail, 20), color: str(v.color, 40), powerType: v.powerType === 'ev' ? 'ev' : 'fuel'
   }));
   const favorites = dedupeNamed(obj.favorites, (f, id, name) => {
     const loc = normalizeLocation(f.latitude, f.longitude);
     return {
-      id, name: name.slice(0, 60), floor: str(f.floor, 20), area: str(f.area, 20),
-      note: str(f.note, 300),
+      id, name: name.slice(0, 120), floor: str(f.floor, 40), area: str(f.area, 40),
+      note: str(f.note, 1000),
+      easyFloor: str(f.easyFloor, 40), easyArea: str(f.easyArea, 40), easyNote: str(f.easyNote, 200),
+      closingTime: normalizeClosingTime(f.closingTime),
+      ...normalizeIdleFee(f),
       latitude: loc ? loc.latitude : null,
       longitude: loc ? loc.longitude : null,
-      address: str(f.address, 120),
+      address: str(f.address, 300),
       parkingChargeType: f.parkingChargeType === 'free' || f.parkingChargeType === 'paid'
         ? f.parkingChargeType : '',
-      feeRule: feeRuleOf(f.feeRule)
+      feeRule: feeRuleOf(f.feeRule),
+      payQrPhoto: '' // 缴费码图片不在备份内，导入后重新收藏
     };
   });
+  // 常用地点：旧备份没有该字段时兼容为空；无坐标的地点无法导航，跳过计数
+  const places = dedupeNamed(Array.isArray(obj.places) ? obj.places : [], (p, id, name) => {
+    const loc = normalizeLocation(p.latitude, p.longitude);
+    if (!loc) return null;
+    return {
+      id, name: name.slice(0, 80),
+      kind: ['home', 'company', 'school', 'other'].indexOf(p.kind) >= 0 ? p.kind : 'other',
+      latitude: loc.latitude, longitude: loc.longitude,
+      address: str(p.address, 300)
+    };
+  }).filter(Boolean);
   const feeSettings = {};
   const fsRule = feeRuleOf(obj.feeSettings);
   ['freeMinutes', 'hourlyFee', 'capFee'].forEach((k) => {
@@ -494,7 +659,12 @@ function parseBackup(text) {
     ok: true,
     dropped,
     exportedAt,
-    data: { records, vehicles, favorites, feeSettings }
+    data: {
+      records, vehicles, favorites, places, feeSettings,
+      // 旧备份没有这两项时为 null：导入保留当前彩蛋/备份时间，不清掉
+      eggs: obj.eggs === undefined ? null : sanitizeEggsState(obj.eggs),
+      lastBackupAt: obj.lastBackupAt === undefined ? null : backupTimestamp(obj.lastBackupAt)
+    }
   };
 }
 
@@ -505,14 +675,27 @@ module.exports = {
   buildShareQuery,
   parseShareQuery,
   findNearbyFavorite,
+  payQrForRecord,
+  easySpotText,
+  normalizeClosingTime,
+  closingText,
+  closingWarning,
+  closingFormTip,
+  favoriteForRecord,
+  validateIdleFeeForm,
+  MAX_IDLE_FREE_MINUTES,
+  MIN_IDLE_FEE_RATE,
   filterHistory,
   buildBackup,
   parseBackup,
+  sanitizeEggsState,
   legacySpotText,
   mergedSpotNote,
   spotDisplayText,
   separateNoteText,
   parseSpotSelection,
   chargingInfo,
-  chargingMinutes
+  chargingMinutes,
+  idleFeeInfo,
+  normalizeIdleFee
 };

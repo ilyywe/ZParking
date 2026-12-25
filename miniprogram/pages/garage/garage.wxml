@@ -1,4 +1,5 @@
 <view class="container">
+  <view class="storage-warning" wx:if="{{storageWarning}}">{{storageWarning}}</view>
   <view class="card">
     <view class="card-title">我的爱车</view>
     <view class="muted desc">多辆车分别记录，找车时不会记混。只存手机本地。</view>
@@ -16,12 +17,16 @@
 
   <view class="card">
     <view class="card-title">常用停车场</view>
-    <view class="muted desc">记录时点一下带出；绑定位置后靠近时可自动识别，可绑自己的收费规则。</view>
+    <view class="muted desc">记录时点一下带出；绑定位置后靠近时可自动识别，可绑收费规则，也可记哪层好停和关门时间。</view>
     <view class="item" wx:for="{{favorites}}" wx:key="id">
       <view class="item-main">
         <view class="item-title">{{item.name}}</view>
-        <view class="muted item-sub" wx:if="{{item.noteText}}">{{item.noteText}}</view>
+        <view class="muted item-sub item-note" wx:if="{{item.noteText}}">{{item.noteText}}</view>
         <view class="muted item-sub" wx:if="{{item.feeRuleText}}">{{item.feeRuleText}}</view>
+        <view class="item-easy" wx:if="{{item.easySpotText}}">{{item.easySpotText}}</view>
+        <view class="muted item-sub" wx:if="{{item.closingText}}">{{item.closingText}}，快关门时提醒</view>
+        <view class="muted item-sub" wx:if="{{item.idleFeeText}}">{{item.idleFeeText}}</view>
+        <view class="item-payqr" wx:if="{{item.payQrText}}">{{item.payQrText}}</view>
         <view class="muted item-location {{item.hasBoundLocation ? 'item-location-bound' : ''}}">{{item.locationText}}</view>
       </view>
       <button class="btn-ghost mini-btn" data-id="{{item.id}}" bindtap="editFavorite">编辑</button>
@@ -29,5 +34,23 @@
     </view>
     <view class="muted empty-tip" wx:if="{{!favorites.length}}">还没有常用停车场。</view>
     <button class="btn-soft add-btn" bindtap="addFavorite">添加停车场</button>
+  </view>
+
+  <view class="card">
+    <view class="card-title">常用地点</view>
+    <view class="muted desc">保存家、公司等常去地点，首页点一下就能打开地图导航过去。只存手机本地。</view>
+    <view class="place-item" wx:for="{{places}}" wx:key="id">
+      <view class="item-main">
+        <view class="item-title">{{item.name}}<text class="place-kind" wx:if="{{item.kindText}}">{{item.kindText}}</text></view>
+        <view class="muted item-sub">{{item.locationText}}</view>
+      </view>
+      <view class="place-actions">
+        <button class="btn-soft mini-btn place-nav-btn" data-id="{{item.id}}" bindtap="navigatePlace">导航</button>
+        <button class="btn-ghost mini-btn" data-id="{{item.id}}" bindtap="editPlace">编辑</button>
+        <button class="btn-danger mini-btn" data-id="{{item.id}}" bindtap="deletePlace">删除</button>
+      </view>
+    </view>
+    <view class="muted empty-tip" wx:if="{{!places.length}}">还没有常用地点。</view>
+    <button class="btn-soft add-btn" bindtap="addPlace">添加常用地点</button>
   </view>
 </view>

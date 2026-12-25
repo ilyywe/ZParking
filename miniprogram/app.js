@@ -1,6 +1,22 @@
+const store = require('./utils/store');
+const photosUtil = require('./utils/photos');
+
 App({
   onLaunch() {
     // 纯前端工具：无登录、无后端、无云开发，数据仅存本地。
+    // 启动清理孤儿照片/缴费码（上次未保存就被杀掉留下的文件）：
+    // 安全闸——记录/常用停车场读取失败或损坏时绝不清理，
+    // 避免拿空列表误删全部图片；读取确认无误后才允许空列表清理。
+    try {
+      const recordsResult = store.loadRecordsResult();
+      const favoritesResult = store.loadFavoritesResult();
+      if (recordsResult.ok) {
+        photosUtil.cleanupOrphanPhotoFiles(recordsResult.records, { allowEmpty: true });
+      }
+      if (favoritesResult.ok) {
+        photosUtil.cleanupOrphanPayQrFiles(favoritesResult.favorites, { allowEmpty: true });
+      }
+    } catch (e) { /* 清理失败不影响启动 */ }
   },
   globalData: {}
 });

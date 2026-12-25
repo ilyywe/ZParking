@@ -1,5 +1,10 @@
 <view class="container">
-  <view class="card">
+  <view class="card empty" wx:if="{{isEmptyShare}}">
+    <view class="empty-title">分享链接无效</view>
+    <view>这个分享里没有停车位置信息，可能链接已损坏或不完整。请让分享人重新分享一次，或直接记录你自己的停车位置。</view>
+    <button class="btn-primary big-btn" bindtap="goHome">我也记录停车位置</button>
+  </view>
+  <view class="card" wx:else>
     <view class="shared-tag">家人分享的停车位置</view>
     <view class="share-expired" wx:if="{{shareExpired}}">{{shareExpireText}}</view>
     <view class="share-unknown" wx:elif="{{shareTimeUnknown}}">这条分享没有生成时间，无法确认是否过期；出发找车前请先向分享人确认车还在。</view>

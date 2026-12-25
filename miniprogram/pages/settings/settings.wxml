@@ -1,4 +1,5 @@
 <view class="container">
+  <view class="storage-warning" wx:if="{{storageWarning}}">{{storageWarning}}</view>
   <!-- 停车费规则 -->
   <view class="card fee-card" wx:if="{{showPremiumFeatures}}">
     <view class="card-title">停车费估算规则</view>
@@ -24,10 +25,11 @@
 
   <!-- 车辆 / 常用 / 统计 -->
   <view class="card">
-    <view class="card-title">车辆与常用停车场</view>
+    <view class="card-title">车辆、停车场与常用地点</view>
     <view class="data-row"><text>车辆</text><text class="strong">{{vehicleCount}} 辆</text></view>
     <view class="data-row"><text>常用停车场</text><text class="strong">{{favoriteCount}} 个</text></view>
-    <button class="btn-soft save-btn" bindtap="goGarage">管理车辆与常用停车场</button>
+    <view class="data-row"><text>常用地点</text><text class="strong">{{placeCount}} 个</text></view>
+    <button class="btn-soft save-btn" bindtap="goGarage">管理车辆、停车场与常用地点</button>
   </view>
 
   <!-- 数据 -->
