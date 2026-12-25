@@ -1,5 +1,5 @@
 {
-  "desc": "ZParking sitemap：仅首页与功能隐私说明可被索引，其余页面含本地数据相关功能不索引",
+  "desc": "仅首页与功能隐私说明可被索引",
   "rules": [
     {
       "action": "allow",

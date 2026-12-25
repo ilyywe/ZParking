@@ -50,7 +50,7 @@
   },
   "permission": {
     "scope.userLocation": {
-      "desc": "用于记录停车位置、保存常用停车场与常用地点位置、自动识别附近停车场、计算距车距离并导航找车"
+      "desc": "记录停车位置与常用地点，识别附近停车场，导航找车"
     }
   },
   "requiredPrivateInfos": [
